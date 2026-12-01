@@ -262,7 +262,9 @@ export class DoujinsExtension implements DoujinsImplementation {
       if (sort) params.push(`sort=${encodeURIComponent(sort)}`);
       url = `${BASE_URL}${searchMeta.series}?${params.join("&")}`;
     } else {
-      url = `${BASE_URL}${searchMeta?.period ?? "/top/month"}`;
+      const periodUrl = `${BASE_URL}${searchMeta?.period ?? "/top/month"}`;
+      const pageQuery = periodUrl.includes("?") ? "&" : "?";
+      url = page > 1 ? `${periodUrl}${pageQuery}page=${page}` : periodUrl;
     }
 
     const $ = await this.fetchCheerio({ url, method: "GET" });

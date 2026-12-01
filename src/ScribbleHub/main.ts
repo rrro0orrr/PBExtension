@@ -33,7 +33,14 @@ import { type ScribbleHubMetadata, type ScribbleHubSearchMeta, SORTS } from "./m
 
 const baseUrl = "https://www.scribblehub.com";
 const MAX_CHAPTER_PAGES = 200;
-const ADULT_RATING_LABELS = new Set(["adult", "erotica", "explicit", "hentai", "pornographic", "smut"]);
+const ADULT_RATING_LABELS = new Set([
+  "adult",
+  "erotica",
+  "explicit",
+  "hentai",
+  "pornographic",
+  "smut",
+]);
 const MATURE_RATING_LABELS = new Set(["ecchi", "gore", "mature", "violence"]);
 
 const getContentRating = (labels: string[]): ContentRating => {

@@ -108,7 +108,7 @@ export class MangacloudExtension implements MangacloudImplementation {
     metadata: Metadata | undefined,
     sortingOption: SortingOption | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
-    const page = 1;
+    const page = (metadata as { page?: number } | undefined)?.page ?? 1;
     const body: Record<string, unknown> = { page };
 
     if (query.title && query.title.trim() !== "") {

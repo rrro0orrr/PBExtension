@@ -1,12 +1,12 @@
-import { ContentRating, DiscoverSectionType, type TestLogger } from "@paperback/types";
+import { ContentRating, DiscoverSectionType, type Response, type TestLogger } from "@paperback/types";
 import { expect } from "chai";
 
 import { ScribbleHub } from "../ScribbleHub/main.js";
 import { TestSuite } from "./suite.js";
 
-const makeResponse = (url: string, html: string) => {
+const makeResponse = (url: string, html: string): [Response, ArrayBuffer] => {
   const body = new TextEncoder().encode(html).buffer;
-  return [{ url, status: 200, headers: {}, cookies: [] }, body] as const;
+  return [{ url, status: 200, headers: {}, cookies: [] }, body];
 };
 
 export async function runTests(logger: TestLogger) {

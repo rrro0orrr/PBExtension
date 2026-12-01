@@ -33,6 +33,7 @@ import { MangacloudSearchForm, type MangacloudSearchMetadata } from "./forms/Sea
 import { MangacloudInterceptor } from "./interceptors";
 import {
   MostViewedMangaResponse,
+  MangacloudMetadata,
   ApiResponse,
   UpdatedMangaResponse,
   MangaInfo,
@@ -82,12 +83,13 @@ export class MangacloudExtension implements MangacloudImplementation {
 
   async getDiscoverSectionItems(
     section: DiscoverSection,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     switch (section.id) {
       case "popular_section":
-        return this.getPopularSectionItems(section);
+        return this.getPopularSectionItems(section, metadata);
       case "updated_section":
-        return this.getUpdatedSectionItems(section);
+        return this.getUpdatedSectionItems(section, metadata);
       default:
         return { items: [] };
     }
@@ -108,7 +110,7 @@ export class MangacloudExtension implements MangacloudImplementation {
     metadata: Metadata | undefined,
     sortingOption: SortingOption | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
-    const page = 1;
+    const page = (metadata as { page?: number } | undefined)?.page ?? 1;
     const body: Record<string, unknown> = { page };
 
     if (query.title && query.title.trim() !== "") {
@@ -271,9 +273,11 @@ export class MangacloudExtension implements MangacloudImplementation {
 
   private async getPopularSectionItems(
     _section: DiscoverSection,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
-    const page = 1;
-    const collectedIds: string[] = [];
+    const meta = metadata as MangacloudMetadata | undefined;
+    const page = meta?.page ?? 1;
+    const collectedIds = meta?.collectedIds ?? [];
 
     let apiUrl = `https://api.mangacloud.org/comic-popular-view/today`;
     if (page > 1) {
@@ -322,9 +326,11 @@ export class MangacloudExtension implements MangacloudImplementation {
 
   private async getUpdatedSectionItems(
     _section: DiscoverSection,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
-    const page = 1;
-    const collectedIds: string[] = [];
+    const meta = metadata as MangacloudMetadata | undefined;
+    const page = meta?.page ?? 1;
+    const collectedIds = meta?.collectedIds ?? [];
 
     const apiUrl = `https://api.mangacloud.org/comic-updates`;
     const request: Request = {
@@ -343,7 +349,8 @@ export class MangacloudExtension implements MangacloudImplementation {
 
     for (const m of list) {
       const mangaId = m.id;
-      if (!mangaId || collectedIds.includes(mangaId)) continue;
+      const latestChapter = m.chapters?.[0];
+      if (!mangaId || !latestChapter?.id || collectedIds.includes(mangaId)) continue;
       collectedIds.push(mangaId);
 
       let coverUrl = "";
@@ -354,10 +361,10 @@ export class MangacloudExtension implements MangacloudImplementation {
       items.push({
         type: "chapterUpdatesCarouselItem",
         mangaId,
-        chapterId: "",
+        chapterId: latestChapter.id,
         imageUrl: coverUrl,
         title: m.title,
-        subtitle: m.chapters ? `${m.chapters.length} chapters` : undefined,
+        subtitle: latestChapter.name || `${latestChapter.number}`,
         metadata: undefined,
       });
     }

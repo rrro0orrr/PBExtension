@@ -73,7 +73,7 @@ export class MangakExtension implements BuddyImplementation {
   async initialise(): Promise<void> {
     this.requestManager.registerInterceptor();
     this.globalRateLimiter.registerInterceptor();
-    this.requestManager?.registerInterceptor();
+    this.cookieStorageInterceptor.registerInterceptor();
   }
 
   async getDiscoverSections(): Promise<DiscoverSection[]> {
@@ -126,7 +126,7 @@ export class MangakExtension implements BuddyImplementation {
     const apiUrl = new URLBuilder("https://api.mangak.io")
       .addPath("titles")
       .addPath("search")
-      .addQuery("q", query.title ?? "")
+      .addQuery("q", encodeURIComponent(query.title ?? ""))
       .addQuery("page", page.toString())
       .addQuery("limit", "24");
 

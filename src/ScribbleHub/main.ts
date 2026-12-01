@@ -33,6 +33,15 @@ import { type ScribbleHubMetadata, type ScribbleHubSearchMeta, SORTS } from "./m
 
 const baseUrl = "https://www.scribblehub.com";
 const MAX_CHAPTER_PAGES = 200;
+const ADULT_RATING_LABELS = new Set(["adult", "erotica", "explicit", "hentai", "pornographic", "smut"]);
+const MATURE_RATING_LABELS = new Set(["ecchi", "gore", "mature", "violence"]);
+
+const getContentRating = (labels: string[]): ContentRating => {
+  const normalized = labels.map((label) => label.trim().toLowerCase());
+  if (normalized.some((label) => ADULT_RATING_LABELS.has(label))) return ContentRating.ADULT;
+  if (normalized.some((label) => MATURE_RATING_LABELS.has(label))) return ContentRating.MATURE;
+  return ContentRating.EVERYONE;
+};
 
 type ScribbleHubImplementation = Extension &
   SearchResultsProviding &
@@ -68,7 +77,7 @@ export class ScribbleHubExtension implements ScribbleHubImplementation {
       {
         id: "latest_updates_section",
         title: "Latest Updates",
-        type: DiscoverSectionType.chapterUpdates,
+        type: DiscoverSectionType.simpleCarousel,
       },
     ];
   }
@@ -202,7 +211,7 @@ export class ScribbleHubExtension implements ScribbleHubImplementation {
         synopsis: description,
         author: author || undefined,
         rating: rating,
-        contentRating: ContentRating.EVERYONE,
+        contentRating: getContentRating([...genres, ...tags]),
         contentType: "novel",
         status,
         tagGroups: tagGroups,
@@ -385,9 +394,8 @@ export class ScribbleHubExtension implements ScribbleHubImplementation {
       if (!collectedIds.includes(item.mangaId)) {
         collectedIds.push(item.mangaId);
         items.push({
-          type: "chapterUpdatesCarouselItem",
+          type: "simpleCarouselItem",
           mangaId: item.mangaId,
-          chapterId: "",
           imageUrl: item.imageUrl,
           title: item.title,
           subtitle: item.subtitle,

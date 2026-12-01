@@ -1,4 +1,9 @@
-import { ContentRating, DiscoverSectionType, type Response, type TestLogger } from "@paperback/types";
+import {
+  ContentRating,
+  DiscoverSectionType,
+  type Response,
+  type TestLogger,
+} from "@paperback/types";
 import { expect } from "chai";
 
 import { ScribbleHub } from "../ScribbleHub/main.js";

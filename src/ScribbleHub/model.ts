@@ -2,6 +2,7 @@ import { JSONObject } from "@paperback/types";
 
 export interface ScribbleHubMetadata extends JSONObject {
   page?: number;
+  nextUrl?: string;
   collectedIds?: string[];
 }
 

@@ -302,6 +302,8 @@ export class Hentai2readExtension implements Hentai2readImplementation {
       .map((image) => absoluteUrl(image))
       .filter((image) => image.length > 0);
 
+    if (!pages.length) throw new Error(`Hentai2read: no pages found for ${chapter.chapterId}`);
+
     return {
       id: chapter.chapterId,
       mangaId: chapter.sourceManga.mangaId,

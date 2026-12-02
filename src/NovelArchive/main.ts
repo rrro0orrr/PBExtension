@@ -395,7 +395,12 @@ export class NovelArchiveExtension implements NovelArchiveImplementation {
 
     const chapters = this.nativeChapters(novel, sourceManga);
     const mirrorLists = await Promise.all(
-      sources.map((source) => this.mirrorChapters(novelId, source, sourceManga)),
+      sources.map((source) =>
+        Promise.race([
+          this.mirrorChapters(novelId, source, sourceManga),
+          Application.sleep(SOURCES_TIMEOUT_SECONDS).then(() => []),
+        ]),
+      ),
     );
     for (const list of mirrorLists) chapters.push(...list);
     return chapters;
@@ -440,8 +445,7 @@ export class NovelArchiveExtension implements NovelArchiveImplementation {
         `${apiUrl}/novels/${encodeURIComponent(novelId)}/sources/${encodeURIComponent(source.id)}/chapters`,
       );
       list = data.chapters ?? [];
-    } catch (error) {
-      if (error instanceof CloudflareError) throw error;
+    } catch {
       return [];
     }
 
@@ -541,8 +545,7 @@ export class NovelArchiveExtension implements NovelArchiveImplementation {
         Application.sleep(SOURCES_TIMEOUT_SECONDS).then(() => undefined),
       ]);
       return (data?.sources ?? []).filter((s) => s?.id);
-    } catch (error) {
-      if (error instanceof CloudflareError) throw error;
+    } catch {
       return [];
     } finally {
       // Don't leave a late rejection unhandled after the race moved on

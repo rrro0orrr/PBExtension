@@ -421,6 +421,8 @@ export class DoujinsExtension implements DoujinsImplementation {
       if (file) pages.push(this.absoluteUrl(file));
     });
 
+    if (!pages.length) throw new Error(`Doujins: no pages found for ${chapter.chapterId}`);
+
     return {
       id: chapter.chapterId,
       mangaId: chapter.sourceManga.mangaId,

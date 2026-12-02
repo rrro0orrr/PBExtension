@@ -71,6 +71,8 @@ export type BrowseOrder = "hot" | "latest" | "new_book";
 
 export interface PageMetadata extends JSONObject {
   page: number;
+  novelPage?: number;
+  mangaPage?: number;
 }
 
 // Each value is a page of the site's category directory, which lists one at a time.

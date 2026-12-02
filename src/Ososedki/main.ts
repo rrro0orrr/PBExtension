@@ -34,7 +34,7 @@ import type { CheerioAPI } from "cheerio";
 import { Interceptor, OS_DOMAIN } from "./interceptors";
 import pbconfig from "./pbconfig";
 
-type OSMetadata = { page?: number };
+type OSMetadata = { page?: number; collectedIds?: string[] };
 
 const SECTIONS: { id: string; title: string; path: string }[] = [
   { id: "new", title: "New Galleries", path: "" },
@@ -151,22 +151,27 @@ export class OsosedkiExtension implements OsosedkiImplementation {
     if (!def) throw new Error(`Invalid section id: ${section.id}`);
 
     const page = metadata?.page ?? 1;
+    const collectedIds = new Set(metadata?.collectedIds);
     const $ = await this.fetchCheerio({
       url: `${OS_DOMAIN}/${def.path}?page=${page}`,
       method: "GET",
     });
 
-    const items: DiscoverSectionItem[] = this.parseGalleryList($).map((item) => ({
-      type: "simpleCarouselItem",
-      mangaId: item.mangaId,
-      imageUrl: item.imageUrl,
-      title: item.title,
-      subtitle: item.subtitle,
-    }));
+    const items = this.parseGalleryList($)
+      .filter((item) => !collectedIds.has(item.mangaId))
+      .map((item) => ({
+        type: "simpleCarouselItem" as const,
+        mangaId: item.mangaId,
+        imageUrl: item.imageUrl,
+        title: item.title,
+        subtitle: item.subtitle,
+      }));
 
     return {
       items,
-      metadata: items.length ? { page: page + 1 } : undefined,
+      metadata: items.length
+        ? { page: page + 1, collectedIds: [...collectedIds, ...items.map((item) => item.mangaId)] }
+        : undefined,
     };
   }
 
@@ -195,6 +200,7 @@ export class OsosedkiExtension implements OsosedkiImplementation {
     metadata: OSMetadata | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
     const page = metadata?.page ?? 1;
+    const collectedIds = new Set(metadata?.collectedIds);
     const title = (query.title ?? "").trim().toLowerCase();
     const category = query.metadata?.find((f) => f.id === "category")?.value;
 
@@ -210,11 +216,13 @@ export class OsosedkiExtension implements OsosedkiImplementation {
     }
 
     const $ = await this.fetchCheerio({ url, method: "GET" });
-    const items = this.parseGalleryList($);
+    const items = this.parseGalleryList($).filter((item) => !collectedIds.has(item.mangaId));
 
     return {
       items,
-      metadata: items.length ? { page: page + 1 } : undefined,
+      metadata: items.length
+        ? { page: page + 1, collectedIds: [...collectedIds, ...items.map((item) => item.mangaId)] }
+        : undefined,
     };
   }
 

@@ -134,6 +134,8 @@ export class HentaiCosplayExtension implements HentaiCosplayImplementation {
       if (image && !pages.includes(image)) pages.push(image);
     }
 
+    if (!pages.length) throw new Error(`HentaiCosplay: no pages found for ${chapter.chapterId}`);
+
     return { id: chapter.chapterId, mangaId, pages };
   }
 

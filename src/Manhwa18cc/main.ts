@@ -30,6 +30,7 @@ import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 import * as htmlparser2 from "htmlparser2";
 
+import { resolveNextPageUrl } from "../utils/next-page-url";
 import {
   GENRES,
   hideRaw,
@@ -306,8 +307,7 @@ export function parseCards($: CheerioAPI): Card[] {
 /** The page's own "next" link, so listing and search paging follow the site. */
 export function nextPageUrl($: CheerioAPI, current: string): string | undefined {
   const href = $("ul.pagination li.next:not(.disabled) a").first().attr("href");
-  const next = absolute(href);
-  return next && next !== current ? next : undefined;
+  return resolveNextPageUrl(current, href);
 }
 
 function row($: CheerioAPI, heading: RegExp) {

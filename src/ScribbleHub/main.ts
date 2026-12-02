@@ -27,6 +27,7 @@ import type { CheerioAPI } from "cheerio";
 import { render as renderDom } from "dom-serializer";
 import * as htmlparser2 from "htmlparser2";
 
+import { resolveNextPageUrl } from "../utils/next-page-url";
 import { ScribbleHubSearchForm } from "./forms/SearchForm";
 import { ScribbleHubInterceptor } from "./interceptors";
 import { type ScribbleHubMetadata, type ScribbleHubSearchMeta, SORTS } from "./model";
@@ -134,9 +135,11 @@ export class ScribbleHubExtension implements ScribbleHubImplementation {
     const excluded = Object.keys(genres).filter((id) => genres[id] === "excluded");
     const hasGenreFilter = included.length > 0 || excluded.length > 0;
 
+    const title = query.title?.trim();
     let url: string;
-    if (query.title && query.title.trim() !== "") {
-      url = `${baseUrl}/?s=${encodeURIComponent(query.title.trim())}&post_type=fictionposts`;
+    if (title) {
+      const initialUrl = `${baseUrl}/?s=${encodeURIComponent(title)}&post_type=fictionposts`;
+      url = resolveNextPageUrl(initialUrl, metadata?.nextUrl) ?? initialUrl;
     } else if (hasGenreFilter) {
       const parts = [`sf=1`, `sort=${sort}`, `order=1`, `pg=${page}`];
       if (included.length > 0) parts.push(`gi=${included.join(",")}`);
@@ -148,7 +151,12 @@ export class ScribbleHubExtension implements ScribbleHubImplementation {
 
     const $ = await this.fetchCheerio({ url, method: "GET" });
     const items = await this.parseSearchResults($);
-    const hasNextPage = $("a.page-link.next").length > 0;
+    const nextLink = $("a.page-link.next").first();
+    if (title) {
+      const nextUrl = resolveNextPageUrl(url, nextLink.attr("href"));
+      return { items, metadata: nextUrl ? { nextUrl } : undefined };
+    }
+    const hasNextPage = nextLink.length > 0;
 
     return {
       items,

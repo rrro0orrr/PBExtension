@@ -110,7 +110,9 @@ export class MangacloudExtension implements MangacloudImplementation {
     metadata: Metadata | undefined,
     sortingOption: SortingOption | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
-    const page = (metadata as { page?: number } | undefined)?.page ?? 1;
+    const meta = metadata as MangacloudMetadata | undefined;
+    const page = meta?.page ?? 1;
+    const collectedIds = new Set(meta?.collectedIds);
     const body: Record<string, unknown> = { page };
 
     if (query.title && query.title.trim() !== "") {
@@ -156,7 +158,8 @@ export class MangacloudExtension implements MangacloudImplementation {
     const items: SearchResultItem[] = [];
     for (const m of list) {
       const mangaId = m.id;
-      if (!mangaId) continue;
+      if (!mangaId || collectedIds.has(mangaId)) continue;
+      collectedIds.add(mangaId);
       items.push({
         mangaId,
         title: m.title,
@@ -168,10 +171,10 @@ export class MangacloudExtension implements MangacloudImplementation {
       });
     }
 
-    const hasNextPage = list.length > 0;
+    const hasNextPage = items.length > 0;
     return {
       items,
-      metadata: hasNextPage ? { page: page + 1 } : undefined,
+      metadata: hasNextPage ? { page: page + 1, collectedIds: [...collectedIds] } : undefined,
     };
   }
 
@@ -277,7 +280,7 @@ export class MangacloudExtension implements MangacloudImplementation {
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const meta = metadata as MangacloudMetadata | undefined;
     const page = meta?.page ?? 1;
-    const collectedIds = meta?.collectedIds ?? [];
+    const collectedIds = [...(meta?.collectedIds ?? [])];
 
     let apiUrl = `https://api.mangacloud.org/comic-popular-view/today`;
     if (page > 1) {
@@ -316,7 +319,7 @@ export class MangacloudExtension implements MangacloudImplementation {
       });
     }
 
-    const hasNextPage = list.length > 0;
+    const hasNextPage = items.length > 0;
 
     return {
       items,
@@ -330,7 +333,7 @@ export class MangacloudExtension implements MangacloudImplementation {
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const meta = metadata as MangacloudMetadata | undefined;
     const page = meta?.page ?? 1;
-    const collectedIds = meta?.collectedIds ?? [];
+    const collectedIds = [...(meta?.collectedIds ?? [])];
 
     const apiUrl = `https://api.mangacloud.org/comic-updates`;
     const request: Request = {
@@ -364,12 +367,12 @@ export class MangacloudExtension implements MangacloudImplementation {
         chapterId: latestChapter.id,
         imageUrl: coverUrl,
         title: m.title,
-        subtitle: latestChapter.name || `${latestChapter.number}`,
+        subtitle: String(latestChapter.number),
         metadata: undefined,
       });
     }
 
-    const hasNextPage = list.length > 0;
+    const hasNextPage = items.length > 0;
 
     return {
       items,

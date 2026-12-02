@@ -409,7 +409,9 @@ export class MadaraDexExtension extends MadaraExtension {
 
   private async imageAllowed(url: string): Promise<boolean> {
     const [response] = await Application.scheduleRequest({ url, method: "GET" });
-    return response.status !== 401 && response.status !== 403;
+    if (response.status === 401 || response.status === 403) return false;
+    if (response.status >= 200 && response.status < 300) return true;
+    throw new Error(`MadaraDex: chapter image request failed (HTTP ${response.status})`);
   }
 
   /** Ask for this chapter's image grant without a Turnstile token. */

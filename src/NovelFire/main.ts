@@ -623,7 +623,8 @@ export class NovelFireExtension implements NovelFireImplementation {
       }
     });
 
-    const hasNextPage = !!$(".pagination .page-item.active + .page-item").length;
+    const hasNextPage =
+      $(".pagination .page-item.active + .page-item:not(.disabled) a[href]").length > 0;
 
     return {
       items,
@@ -678,7 +679,8 @@ export class NovelFireExtension implements NovelFireImplementation {
       }
     });
 
-    const hasNextPage = !!$(".pagination .page-item.active + .page-item").length;
+    const hasNextPage =
+      $(".pagination .page-item.active + .page-item:not(.disabled) a[href]").length > 0;
 
     return {
       items,
@@ -732,7 +734,8 @@ export class NovelFireExtension implements NovelFireImplementation {
       }
     });
 
-    const hasNextPage = !!$(".pagination .page-item.active + .page-item").length;
+    const hasNextPage =
+      $(".pagination .page-item.active + .page-item:not(.disabled) a[href]").length > 0;
 
     return {
       items,

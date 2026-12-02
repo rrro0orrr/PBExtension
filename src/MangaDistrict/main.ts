@@ -89,17 +89,17 @@ export function applyChapterVersions(
   });
   if (preference === "all") return labelled;
 
-  // Best rank among the copies of each chapter number.
-  const best = new Map<number, number>();
-  for (const chapter of labelled) {
-    if (!(chapter.chapNum > 0)) continue;
+  const best = new Map<number, { index: number; rank: number }>();
+  labelled.forEach((chapter, index) => {
+    if (!(chapter.chapNum > 0)) return;
     const rank = variantRank(chapterVariant(chapter.chapterId), preference);
-    best.set(chapter.chapNum, Math.min(rank, best.get(chapter.chapNum) ?? Infinity));
-  }
-  return labelled.filter((chapter) => {
-    if (!(chapter.chapNum > 0)) return true;
-    return variantRank(chapterVariant(chapter.chapterId), preference) === best.get(chapter.chapNum);
+    if (rank < (best.get(chapter.chapNum)?.rank ?? Infinity)) {
+      best.set(chapter.chapNum, { index, rank });
+    }
   });
+  return labelled.filter(
+    (chapter, index) => !(chapter.chapNum > 0) || best.get(chapter.chapNum)?.index === index,
+  );
 }
 
 function decodeURIComponentSafe(value: string): string {

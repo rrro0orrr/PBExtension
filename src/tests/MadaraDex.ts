@@ -159,6 +159,33 @@ export async function runTests(logger: TestLogger) {
       ]);
   });
 
+  suite.test("an unavailable CDN image reports its HTTP error", async () => {
+    const requests: string[] = [];
+    Application.scheduleRequest = async ({ url }) => {
+      requests.push(url);
+      const isImage = url.startsWith("https://cdn.madaradex.org/");
+      const html =
+        '<div class="reading-content"><div class="page-break"><img class="wp-manga-chapter-img" data-mdx-protected-src="https://cdn.madaradex.org/chapter/0.webp"></div></div>';
+      return [
+        { url, status: isImage ? 404 : 200, headers: {}, cookies: [] },
+        new TextEncoder().encode(html).buffer,
+      ];
+    };
+    const error = await new MadaraDexExtension()
+      .getChapterDetails({
+        chapterId: "chapter-171",
+        sourceManga: { mangaId: "secret-class-uncensored" } as never,
+        chapNum: 171,
+        langCode: "en",
+      })
+      .catch((reason: unknown) => reason);
+
+    expect(error).to.have.property("message", "MadaraDex: chapter image request failed (HTTP 404)");
+    expect(requests).not.to.satisfy((urls: string[]) =>
+      urls.some((url) => url.endsWith("admin-ajax.php")),
+    );
+  });
+
   suite.test("a refused CDN image asks for verification on the chapter page", async () => {
     Application.scheduleRequest = async ({ url }) => {
       const status = url.startsWith("https://cdn.madaradex.org/") ? 403 : 200;

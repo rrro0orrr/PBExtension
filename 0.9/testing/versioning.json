@@ -1,18 +1,18 @@
 {
-  "buildTime": "2026-12-02T22:58:55.949Z",
+  "buildTime": "2026-12-02T23:11:03.837Z",
   "builtWith": {
     "toolchain": "1.0.0-alpha.92",
     "types": "1.0.0-alpha.92"
   },
   "repository": {
-    "name": "kakarotextension",
-    "description": "Kakarot extensions for Paperback"
+    "name": "pbextension",
+    "description": "rrro0orrr's Paperback extensions (fork of karrot0/KakarotExtension)"
   },
   "sources": [
     {
       "name": "Doujins",
       "description": "Extension that pulls content from doujins.com",
-      "version": "1.0.0",
+      "version": "1.0.2",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -44,7 +44,7 @@
     {
       "name": "Elftoon",
       "description": "Extension that pulls content from elftoon.com (Cloudflare protected).",
-      "version": "1.0.0-alpha.4",
+      "version": "1.0.0-alpha.5",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",
@@ -65,7 +65,7 @@
     {
       "name": "Hentai2read",
       "description": "Extension that pulls content from hentai2read.com.",
-      "version": "2.0",
+      "version": "2.0.1",
       "icon": "icon.png",
       "language": "multi",
       "contentRating": "ADULT",
@@ -78,7 +78,8 @@
       "badges": [],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "Hentai2read"
@@ -86,7 +87,7 @@
     {
       "name": "HentaiCosplay",
       "description": "Extension that pulls content from hentai-cosplay-xxx.com",
-      "version": "1.2.0",
+      "version": "1.2.3",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -114,7 +115,7 @@
     {
       "name": "Hitomi",
       "description": "Extension that pulls content from hitomi.la",
-      "version": "1.6.8",
+      "version": "1.6.9",
       "icon": "icon.png",
       "language": "multi",
       "contentRating": "ADULT",
@@ -156,7 +157,8 @@
       ],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "Lnori"
@@ -164,7 +166,7 @@
     {
       "name": "MVLEMPYR",
       "description": "Extension that pulls web novels from mvlempyr.io.",
-      "version": "1.0.1",
+      "version": "1.0.3",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -177,7 +179,8 @@
       "badges": [],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "MVLEmpyr"
@@ -185,7 +188,7 @@
     {
       "name": "MadaraDex",
       "description": "Extension that pulls content from madaradex.org",
-      "version": "1.0.0",
+      "version": "1.1.4",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -223,7 +226,7 @@
     {
       "name": "Mangacloud",
       "description": "Extension that pulls content from https://mangacloud.org/",
-      "version": "1.2",
+      "version": "1.2.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",
@@ -242,7 +245,8 @@
       ],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "Mangacloud"
@@ -250,7 +254,7 @@
     {
       "name": "Mangak",
       "description": "Extension that pulls content from mangak.io.",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -289,7 +293,8 @@
       ],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         },
         {
           "name": "Havilah"
@@ -300,7 +305,7 @@
     {
       "name": "Mgeko",
       "description": "Extension that pulls manga, manhwa and manhua from mgeko.cc.",
-      "version": "1.0.4",
+      "version": "1.0.6-testing.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -319,7 +324,8 @@
       ],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "Mgeko"
@@ -327,7 +333,7 @@
     {
       "name": "Mitaku",
       "description": "Extension that pulls content from mitaku.net",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -349,7 +355,7 @@
     {
       "name": "NHentai",
       "description": "Extension that pulls content from nhentai.net",
-      "version": "2.9.7",
+      "version": "2.9.8",
       "icon": "icon.png",
       "language": "multi",
       "contentRating": "ADULT",
@@ -372,7 +378,7 @@
     {
       "name": "Novel Archive",
       "description": "Extension that pulls web novels from novelarchive.cc.",
-      "version": "1.1.0",
+      "version": "1.1.2",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -385,7 +391,8 @@
       "badges": [],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "NovelArchive"
@@ -393,7 +400,7 @@
     {
       "name": "NovelCool",
       "description": "Extension that pulls content from novelcool.com.",
-      "version": "1.0.0-alpha.27",
+      "version": "1.0.0-alpha.30",
       "icon": "icons.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -425,8 +432,8 @@
     },
     {
       "name": "NovelFire",
-      "description": "Extension that pulls content from novelfire.net.",
-      "version": "1.0.0-alpha.9",
+      "description": "Extension that pulls content from novelphoenix.com (formerly novelfire.net).",
+      "version": "1.0.0-alpha.13",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",
@@ -439,7 +446,8 @@
       "badges": [],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "NovelFire"
@@ -447,7 +455,7 @@
     {
       "name": "Ososedki",
       "description": "Extension that pulls content from ososedki.com",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -475,10 +483,10 @@
     {
       "name": "ScribbleHub",
       "description": "Extension that pulls content from scribblehub.com.",
-      "version": "1.0.0-alpha.4",
+      "version": "1.0.0-alpha.7",
       "icon": "icon.png",
       "language": "en",
-      "contentRating": "SAFE",
+      "contentRating": "ADULT",
       "capabilities": [
         4,
         64,
@@ -487,7 +495,8 @@
       "badges": [],
       "developers": [
         {
-          "name": "Karrot"
+          "name": "Karrot",
+          "github": "https://github.com/karrot0"
         }
       ],
       "id": "ScribbleHub"
@@ -495,7 +504,7 @@
     {
       "name": "ZipComic",
       "description": "Extension that pulls content from zipcomic.com.",
-      "version": "1.0",
+      "version": "1.0.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",

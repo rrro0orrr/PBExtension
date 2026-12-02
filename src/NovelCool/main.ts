@@ -217,18 +217,27 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
           firstError = result.reason;
         }
         next[type === "novel" ? "novelPage" : "mangaPage"] = streams[type];
+        const idsKey = type === "novel" ? "novelIds" : "mangaIds";
+        next[idsKey] = metadata?.[idsKey];
         continue;
       }
       if (!result.value) continue;
       successfulStreams++;
       const books = result.value.list ?? [];
-      if (books.length >= PAGE_SIZE) {
-        next[type === "novel" ? "novelPage" : "mangaPage"] = streams[type] + 1;
-      }
+      const idsKey = type === "novel" ? "novelIds" : "mangaIds";
+      const visited = new Set(metadata?.[idsKey]);
+      let discovered = 0;
       for (const item of parseApiListings(books)) {
+        if (visited.has(item.mangaId)) continue;
+        visited.add(item.mangaId);
+        discovered++;
         if (!item.imageUrl || seen.has(item.mangaId)) continue;
         seen.add(item.mangaId);
         items.push(item);
+      }
+      if (books.length >= PAGE_SIZE && discovered > 0) {
+        next[type === "novel" ? "novelPage" : "mangaPage"] = streams[type] + 1;
+        next[idsKey] = [...visited];
       }
     }
     if (

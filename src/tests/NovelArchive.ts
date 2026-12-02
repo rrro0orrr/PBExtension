@@ -8,30 +8,36 @@ export async function runTests(logger: TestLogger) {
   const suite = new TestSuite("NovelArchive tests", logger);
   const scheduleRequest = Application.scheduleRequest;
 
-  suite.test("keeps native chapters when an optional mirror rejects its list", async () => {
-    Application.scheduleRequest = async ({ url }) => {
-      const isMirrorList = url.endsWith("/sources/example/chapters");
-      const data = url.endsWith("/sources")
-        ? { sources: [{ id: "example" }] }
-        : { novel: { total_chapters: 1, chapter_names: ["Chapter 1"] } };
-      return [
-        { url, status: isMirrorList ? 403 : 200, headers: {}, cookies: [] },
-        new TextEncoder().encode(JSON.stringify(data)).buffer,
-      ];
-    };
+  for (const status of [403, 200]) {
+    suite.test(`keeps native chapters when an optional mirror returns HTTP ${status}`, async () => {
+      Application.scheduleRequest = async ({ url }) => {
+        const isMirrorList = url.endsWith("/sources/example/chapters");
+        const data = isMirrorList
+          ? { chapters: [null, { number: 2, title: "Two" }] }
+          : url.endsWith("/sources")
+            ? { sources: [{ id: "example" }] }
+            : { novel: { total_chapters: 1, chapter_names: ["Chapter 1"] } };
+        return [
+          { url, status: isMirrorList ? status : 200, headers: {}, cookies: [] },
+          new TextEncoder().encode(JSON.stringify(data)).buffer,
+        ];
+      };
 
-    const chapters = await NovelArchive.getChapters({
-      mangaId: "book",
-      mangaInfo: {
-        primaryTitle: "Example",
-        thumbnailUrl: "",
-        synopsis: "",
-        secondaryTitles: [],
-        contentRating: ContentRating.EVERYONE,
-      },
+      const chapters = await NovelArchive.getChapters({
+        mangaId: "book",
+        mangaInfo: {
+          primaryTitle: "Example",
+          thumbnailUrl: "",
+          synopsis: "",
+          secondaryTitles: [],
+          contentRating: ContentRating.EVERYONE,
+        },
+      });
+      expect(chapters.map(({ chapterId }) => chapterId)).to.deep.equal(
+        status === 200 ? ["1", "mirror:example:2"] : ["1"],
+      );
     });
-    expect(chapters.map(({ chapterId }) => chapterId)).to.deep.equal(["1"]);
-  });
+  }
 
   try {
     await suite.run();

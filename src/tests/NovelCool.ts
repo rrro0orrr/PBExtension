@@ -51,6 +51,26 @@ export async function runTests(logger: TestLogger) {
     expect(calls).to.deep.equal(["novel", "manga", "novel"]);
   });
 
+  suite.test("repeated full search pages stop", async () => {
+    Application.scheduleRequest = async ({ url, body }) => {
+      const kind = String(body).includes("lc_type=novel") ? "novel" : "manga";
+      const list = Array.from({ length: 20 }, (_, i) => ({
+        id: kind + i,
+        name: kind + i,
+        cover: "/cover.jpg",
+      }));
+      return [
+        { url, status: 200, headers: {}, cookies: [] },
+        new TextEncoder().encode(JSON.stringify({ error_code: "success", list })).buffer,
+      ];
+    };
+    const query = { title: "Example" };
+    const first = await NovelCool.getSearchResults(query, undefined);
+    const second = await NovelCool.getSearchResults(query, first.metadata as { page: number });
+    expect(second.items).to.have.length(0);
+    expect(second.metadata).to.equal(undefined);
+  });
+
   try {
     await suite.run();
   } finally {

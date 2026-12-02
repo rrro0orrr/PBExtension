@@ -239,6 +239,7 @@ export async function runTests(logger: TestLogger) {
       chapter("chapter-2", 2),
       chapter("chapter-1", 1),
       chapter("v2-full-quality/chapter-2_1", 2),
+      chapter("v2-full-quality/chapter-2_2", 2),
       chapter("v2-full-quality/chapter-1_1", 1),
       chapter("v1-high-quality-optimized-for-moderate-data-usage/chapter-1", 1),
       chapter("special", 0, "Special"),

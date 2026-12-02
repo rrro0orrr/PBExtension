@@ -223,7 +223,7 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
       }
       if (!result.value) continue;
       successfulStreams++;
-      const books = result.value.list ?? [];
+      const books = Array.isArray(result.value.list) ? result.value.list : [];
       const idsKey = type === "novel" ? "novelIds" : "mangaIds";
       const visited = new Set(metadata?.[idsKey]);
       let discovered = 0;

@@ -1,11 +1,48 @@
 import { type TestLogger } from "@paperback/types";
 
-import { NHentai } from "../NHentai/main.js";
+import { NHentai, NHentaiExtension } from "../NHentai/main.js";
 import sourceInfo from "../NHentai/pbconfig.js";
 import { TestSuite, registerDefaultTests } from "./suite.js";
 
 export async function runTests(logger: TestLogger) {
   const suite = new TestSuite("NHentai tests", logger);
+  suite.test("keeps buffered search results when a different search runs in between", async () => {
+    const requests: string[] = [];
+    const extension = new NHentaiExtension();
+    Object.assign(extension, {
+      async fetchSearchWithOrExpansion(query: string, page: number) {
+        requests.push(`${query}:${page}`);
+        const ids = query.includes("cursoralpha")
+          ? Array.from({ length: 32 }, (_, index) => index + 1)
+          : [100];
+        return { result: ids.map((id) => ({ id })), num_pages: 1, per_page: 32 };
+      },
+      async hydrateLiteGalleries(rows: { id: number }[]) {
+        return rows;
+      },
+      mapGalleryToSearchResult({ id }: { id: number }) {
+        return {
+          mangaId: String(id),
+          title: String(id),
+          imageUrl: "https://example.com/image.jpg",
+        };
+      },
+    });
+    const alpha = { title: "cursoralpha", metadata: [] };
+    const first = await extension.getSearchResults(alpha, undefined);
+    if (!first.items.length || !first.metadata) throw new Error("Expected buffered results");
+    await extension.getSearchResults({ title: "cursorbeta", metadata: [] }, undefined);
+    const next = await extension.getSearchResults(
+      alpha,
+      JSON.parse(JSON.stringify(first.metadata)),
+    );
+    if (next.items[0]?.mangaId !== String(first.items.length + 1)) {
+      throw new Error("Expected the next result from the original search buffer");
+    }
+    if (requests.length !== 2)
+      throw new Error("Expected the continuation to consume its buffer first");
+  });
+
   registerDefaultTests(suite, NHentai, sourceInfo, {
     searchResultsProviding: {
       getSearchResults: [{ title: "school", metadata: [] }, undefined, undefined],

@@ -71,6 +71,24 @@ export async function runTests(logger: TestLogger) {
     expect(second.metadata).to.equal(undefined);
   });
 
+  suite.test("keeps healthy results when the other stream contains invalid data", async () => {
+    for (const invalid of [[null, { name: "No ID" }], { not: "an array" }]) {
+      Application.scheduleRequest = async ({ url, body }) => [
+        { url, status: 200, headers: {}, cookies: [] },
+        new TextEncoder().encode(
+          JSON.stringify({
+            error_code: "success",
+            list: String(body).includes("lc_type=novel")
+              ? [{ id: "101", name: "Example", cover: "/cover.jpg" }]
+              : invalid,
+          }),
+        ).buffer,
+      ];
+      const result = await NovelCool.getSearchResults({ title: "Example" }, undefined);
+      expect(result.items.map((item) => item.mangaId)).to.deep.equal(["101"]);
+    }
+  });
+
   try {
     await suite.run();
   } finally {

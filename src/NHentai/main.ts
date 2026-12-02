@@ -1267,6 +1267,7 @@ interface PaginationMetadata {
   buffer?: JSONValue[];
   numPages?: number;
   consecutiveEmpty?: number;
+  searchSessionKey?: string;
 }
 
 type SectionWaveKind = "Home";
@@ -2396,24 +2397,24 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
       const pagesMin = pagesConstraint?.min;
       const pagesMax = pagesConstraint?.max;
 
-      if (this.searchBufferSessionKey !== searchSessionKey || (pagination?.page ?? 1) <= 1) {
-        this.searchBufferSessionKey = searchSessionKey;
-        this.searchBufferGalleries = [];
-        this.searchBufferNextPage = pagination?.page ?? 1;
-        this.searchBufferNumPages = pagination?.numPages;
-      }
-
-      currentPage = pagination?.page ?? this.searchBufferNextPage;
+      // Keep the cursor and unconsumed results together for this search, even
+      // if another search starts before Paperback asks for the next page.
+      const continuation =
+        pagination?.searchSessionKey === undefined ||
+        pagination.searchSessionKey === searchSessionKey
+          ? pagination
+          : undefined;
+      currentPage = continuation?.page ?? 1;
 
       let response: QueryResponse | undefined;
       let items: SearchResultItem[] = [];
       let safetyCounter = 0;
       const searchPageSize = getSearchPageSize();
-      // Only use buffered galleries if this is the expected next page
-      // If user explicitly navigated to a different page, discard the buffer
       let bufferedGalleries =
-        currentPage === this.searchBufferNextPage ? [...this.searchBufferGalleries] : [];
-      let knownNumPages = this.searchBufferNumPages ?? pagination?.numPages;
+        continuation?.searchSessionKey === searchSessionKey && Array.isArray(continuation.buffer)
+          ? [...(continuation.buffer as unknown as Gallery[])]
+          : [];
+      let knownNumPages = continuation?.numPages;
       let nextPage = currentPage;
       const strictPaginationFilters =
         hasFavoritesConstraint(favoritesConstraint) ||
@@ -2620,20 +2621,12 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
 
       // Track consecutive empty pages to prevent infinite loops
       const consecutiveEmpty =
-        items.length === 0 && hasNextPage ? (pagination?.consecutiveEmpty ?? 0) + 1 : 0;
+        items.length === 0 && hasNextPage ? (continuation?.consecutiveEmpty ?? 0) + 1 : 0;
 
       // Continue pagination when filters remove all items but more pages exist.
       // Strict favorites/date filters can legitimately burn through several
       // pages before finding enough hydrated matches, so use a wider cap.
       const continueOffset = hasNextPage && consecutiveEmpty < continuationEmptyLimit;
-
-      this.searchBufferSessionKey = searchSessionKey;
-      this.searchBufferGalleries = bufferedGalleries;
-      this.searchBufferNextPage = nextPage;
-      this.searchBufferNumPages = knownNumPages;
-      if (!continueOffset) {
-        this.searchBufferGalleries = [];
-      }
 
       logDebug(
         "search:return",
@@ -2686,6 +2679,10 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
               nextPage,
               numPages: knownNumPages,
               consecutiveEmpty,
+              searchSessionKey,
+              ...(bufferedGalleries.length > 0
+                ? { buffer: bufferedGalleries as unknown as JSONValue[] }
+                : {}),
             }
           : undefined,
         description,
@@ -2788,10 +2785,6 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
   private relatedPoolRestoredFromPersistence = false;
   // Session-based page tracking: maps item ID → page number when first displayed
   // Used to hide items after the configured related age window.
-  private searchBufferSessionKey = "";
-  private searchBufferGalleries: Gallery[] = [];
-  private searchBufferNextPage = 1;
-  private searchBufferNumPages: number | undefined;
   private prefetchedPageMediaIds: number[] = [];
   private prefetchInProgress = false;
   private lastPrefetchSessionKey = "";

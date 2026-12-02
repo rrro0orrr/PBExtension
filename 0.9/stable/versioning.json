@@ -1,5 +1,5 @@
 {
-  "buildTime": "2026-12-02T23:11:21.525Z",
+  "buildTime": "2026-12-02T23:22:29.747Z",
   "builtWith": {
     "toolchain": "1.0.0-alpha.92",
     "types": "1.0.0-alpha.92"
@@ -410,7 +410,7 @@
     {
       "name": "NHentai",
       "description": "Extension that pulls content from nhentai.net",
-      "version": "2.9.8",
+      "version": "2.9.9",
       "icon": "icon.png",
       "language": "multi",
       "contentRating": "ADULT",
@@ -455,7 +455,7 @@
     {
       "name": "NovelCool",
       "description": "Extension that pulls content from novelcool.com.",
-      "version": "1.0.0-alpha.30",
+      "version": "1.0.0-alpha.31",
       "icon": "icons.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -488,7 +488,7 @@
     {
       "name": "NovelFire",
       "description": "Extension that pulls content from novelphoenix.com (formerly novelfire.net).",
-      "version": "1.0.0-alpha.13",
+      "version": "1.0.0-alpha.14",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",

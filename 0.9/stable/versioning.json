@@ -1,5 +1,5 @@
 {
-  "buildTime": "2026-12-01T19:46:06.808Z",
+  "buildTime": "2026-12-02T22:58:49.945Z",
   "builtWith": {
     "toolchain": "1.0.0-alpha.92",
     "types": "1.0.0-alpha.92"
@@ -12,7 +12,7 @@
     {
       "name": "Doujins",
       "description": "Extension that pulls content from doujins.com",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -44,7 +44,7 @@
     {
       "name": "Hentai2read",
       "description": "Extension that pulls content from hentai2read.com.",
-      "version": "2.0",
+      "version": "2.0.1",
       "icon": "icon.png",
       "language": "multi",
       "contentRating": "ADULT",
@@ -66,7 +66,7 @@
     {
       "name": "HentaiCosplay",
       "description": "Extension that pulls content from hentai-cosplay-xxx.com",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -94,7 +94,7 @@
     {
       "name": "Hitomi",
       "description": "Extension that pulls content from hitomi.la",
-      "version": "1.6.8",
+      "version": "1.6.9",
       "icon": "icon.png",
       "language": "multi",
       "contentRating": "ADULT",
@@ -145,7 +145,7 @@
     {
       "name": "MVLEMPYR",
       "description": "Extension that pulls web novels from mvlempyr.io.",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -243,7 +243,7 @@
     {
       "name": "Mangacloud",
       "description": "Extension that pulls content from https://mangacloud.org/",
-      "version": "1.2",
+      "version": "1.2.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",
@@ -322,7 +322,7 @@
     {
       "name": "Manhwa18.cc",
       "description": "Extension that pulls adult manhwa from manhwa18.cc",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -388,7 +388,7 @@
     {
       "name": "Mitaku",
       "description": "Extension that pulls content from mitaku.net",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -410,7 +410,7 @@
     {
       "name": "NHentai",
       "description": "Extension that pulls content from nhentai.net",
-      "version": "2.9.7",
+      "version": "2.9.8",
       "icon": "icon.png",
       "language": "multi",
       "contentRating": "ADULT",
@@ -433,7 +433,7 @@
     {
       "name": "Novel Archive",
       "description": "Extension that pulls web novels from novelarchive.cc.",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -455,7 +455,7 @@
     {
       "name": "NovelCool",
       "description": "Extension that pulls content from novelcool.com.",
-      "version": "1.0.0-alpha.28",
+      "version": "1.0.0-alpha.29",
       "icon": "icons.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -510,7 +510,7 @@
     {
       "name": "Ososedki",
       "description": "Extension that pulls content from ososedki.com",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -538,7 +538,7 @@
     {
       "name": "ScribbleHub",
       "description": "Extension that pulls content from scribblehub.com.",
-      "version": "1.0.0-alpha.6",
+      "version": "1.0.0-alpha.7",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",

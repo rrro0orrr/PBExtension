@@ -1266,6 +1266,7 @@ interface PaginationMetadata {
   scanOffset?: number;
   buffer?: JSONValue[];
   numPages?: number;
+  consecutiveEmpty?: number;
 }
 
 type SectionWaveKind = "Home";
@@ -2400,7 +2401,6 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
         this.searchBufferGalleries = [];
         this.searchBufferNextPage = pagination?.page ?? 1;
         this.searchBufferNumPages = pagination?.numPages;
-        this.searchConsecutiveEmpty = 0;
       }
 
       currentPage = pagination?.page ?? this.searchBufferNextPage;
@@ -2619,16 +2619,13 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
         (typeof knownNumPages === "number" && nextPage <= knownNumPages);
 
       // Track consecutive empty pages to prevent infinite loops
-      if (items.length === 0 && hasNextPage) {
-        this.searchConsecutiveEmpty++;
-      } else {
-        this.searchConsecutiveEmpty = 0;
-      }
+      const consecutiveEmpty =
+        items.length === 0 && hasNextPage ? (pagination?.consecutiveEmpty ?? 0) + 1 : 0;
 
       // Continue pagination when filters remove all items but more pages exist.
       // Strict favorites/date filters can legitimately burn through several
       // pages before finding enough hydrated matches, so use a wider cap.
-      const continueOffset = hasNextPage && this.searchConsecutiveEmpty < continuationEmptyLimit;
+      const continueOffset = hasNextPage && consecutiveEmpty < continuationEmptyLimit;
 
       this.searchBufferSessionKey = searchSessionKey;
       this.searchBufferGalleries = bufferedGalleries;
@@ -2688,6 +2685,7 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
               page: nextPage,
               nextPage,
               numPages: knownNumPages,
+              consecutiveEmpty,
             }
           : undefined,
         description,
@@ -2790,7 +2788,6 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
   private relatedPoolRestoredFromPersistence = false;
   // Session-based page tracking: maps item ID → page number when first displayed
   // Used to hide items after the configured related age window.
-  private searchConsecutiveEmpty = 0; // Track consecutive empty pages to prevent infinite loops
   private searchBufferSessionKey = "";
   private searchBufferGalleries: Gallery[] = [];
   private searchBufferNextPage = 1;
@@ -3748,6 +3745,8 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
     const pages = gallery.images.pages.map((image, index) =>
       this.buildPageUrl(gallery, index + 1, image),
     );
+
+    if (!pages.length) throw new Error(`NHentai: no pages found for ${chapter.chapterId}`);
 
     // Persist read state — use parent manga id only to avoid double-counting
     const readTags = gallery.tags

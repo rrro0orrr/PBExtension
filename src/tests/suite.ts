@@ -239,6 +239,12 @@ export const registerDefaultTests = function (
           }
           const chapterDetails = await extension.getChapterDetails(...params);
           expect(chapterDetails).to.not.be.undefined;
+          if ("pages" in chapterDetails) {
+            expect(chapterDetails.pages).to.not.be.empty;
+            for (const page of chapterDetails.pages) expect(page.trim()).to.not.be.empty;
+          } else if (chapterDetails.type === "html") {
+            expect(chapterDetails.html.replace(/<[^>]*>/g, "").trim()).to.not.be.empty;
+          }
           suite.state[STATE_KEY.ChapterProviding.getChapterDetails] = chapterDetails;
         });
       }

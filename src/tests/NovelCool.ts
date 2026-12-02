@@ -25,6 +25,32 @@ export async function runTests(logger: TestLogger) {
     expect(requests).to.equal(2);
   });
 
+  suite.test("keeps manga results and resumes only the novel search that failed", async () => {
+    const calls: string[] = [];
+    Application.scheduleRequest = async ({ url, body }) => {
+      const novel = typeof body === "string" && body.includes("lc_type=novel");
+      calls.push(novel ? "novel" : "manga");
+      const status = novel && calls.length === 1 ? 500 : 200;
+      const id = novel ? "101" : "202";
+      const response = {
+        error_code: "success",
+        list: [{ id, name: "Example", cover: "/cover.jpg" }],
+      };
+      return [
+        { url, status, headers: {}, cookies: [] },
+        new TextEncoder().encode(JSON.stringify(response)).buffer,
+      ];
+    };
+
+    const query = { title: "Example" };
+    const first = await NovelCool.getSearchResults(query, undefined);
+    expect(first.items.map((item) => item.mangaId)).to.deep.equal(["202"]);
+    const second = await NovelCool.getSearchResults(query, first.metadata as { page: number });
+    expect(second.items.map((item) => item.mangaId)).to.deep.equal(["101"]);
+    expect(second.metadata).to.equal(undefined);
+    expect(calls).to.deep.equal(["novel", "manga", "novel"]);
+  });
+
   try {
     await suite.run();
   } finally {

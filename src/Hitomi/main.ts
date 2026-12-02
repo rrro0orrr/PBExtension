@@ -3324,25 +3324,6 @@ export class HitomiExtension implements ExtensionImpl<typeof hitomiInfo> {
     this.requestManager.setSyncGG(() => this.syncGG());
     await this.syncGG();
     const gallery = await this.loadGalleryWithRetry(chapter.chapterId);
-    const tagNames = gallery.tags
-      .filter((t) => t.type === "tag" || t.type === "male" || t.type === "female")
-      .map((t) => (t.type === "tag" ? t.name : `${t.type}:${t.name}`));
-    const wasDescMarked = getDescMarkedReadIds().has(chapter.chapterId);
-    markMangaAsRead(chapter.chapterId, gallery.title.display || gallery.title.japanese, tagNames, {
-      forceFirstStatRead: wasDescMarked,
-    });
-    // If this manga was previously only desc-marked-read, it's now actually read
-    // so remove it from the exclusion list so it appears in Related section
-    removeDescMarkedReadId(chapter.chapterId);
-    try {
-      recordReadingSession(chapter.chapterId);
-      recordPageCount(gallery.files.length);
-      const contentTagNames = gallery.tags.map((t) => t.name);
-      if (contentTagNames.length > 0) recordTagCounts(contentTagNames);
-    } catch {
-      /* stats tracking should never break chapter loading */
-    }
-    this.debouncedInvalidateSearchFilters();
     const pages: string[] = [];
     const preferredImageFormat = getPreferredImageFormatSetting();
 
@@ -3392,6 +3373,27 @@ export class HitomiExtension implements ExtensionImpl<typeof hitomiInfo> {
       `placeholders=${placeholderCount}`,
     );
 
+    if (!pages.length) throw new Error(`Hitomi: no pages found for ${chapter.chapterId}`);
+
+    const tagNames = gallery.tags
+      .filter((t) => t.type === "tag" || t.type === "male" || t.type === "female")
+      .map((t) => (t.type === "tag" ? t.name : `${t.type}:${t.name}`));
+    const wasDescMarked = getDescMarkedReadIds().has(chapter.chapterId);
+    markMangaAsRead(chapter.chapterId, gallery.title.display || gallery.title.japanese, tagNames, {
+      forceFirstStatRead: wasDescMarked,
+    });
+    // If this manga was previously only desc-marked-read, it's now actually read
+    // so remove it from the exclusion list so it appears in Related section
+    removeDescMarkedReadId(chapter.chapterId);
+    try {
+      recordReadingSession(chapter.chapterId);
+      recordPageCount(gallery.files.length);
+      const contentTagNames = gallery.tags.map((t) => t.name);
+      if (contentTagNames.length > 0) recordTagCounts(contentTagNames);
+    } catch {
+      /* stats tracking should never break chapter loading */
+    }
+    this.debouncedInvalidateSearchFilters();
     return {
       id: chapter.chapterId,
       mangaId: chapter.chapterId,

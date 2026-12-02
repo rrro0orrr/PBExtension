@@ -3,7 +3,7 @@ import { ContentRating, ExtensionInfo, SourceIntents } from "@paperback/types";
 export default {
   name: "Hentai2read",
   description: "Extension that pulls content from hentai2read.com.",
-  version: "2.0",
+  version: "2.0.1",
   icon: "icon.png",
   language: "multi",
   contentRating: ContentRating.ADULT,

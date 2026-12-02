@@ -42,6 +42,37 @@ export async function runTests(logger: TestLogger) {
     expect(results.items[0]).not.to.have.property("chapterId");
   });
 
+  suite.test("title search follows the next page without repeating the first page", async () => {
+    const requests: string[] = [];
+    Application.scheduleRequest = async ({ url }) => {
+      requests.push(url);
+      const second = url.includes("paged=2");
+      const id = second ? "234" : "123";
+      return makeResponse(
+        url,
+        `
+        <div class="search_main_box">
+          <div class="search_title"><a href="/series/${id}/example/">Example</a></div>
+          <div class="search_img"><img src="/cover.jpg"></div>
+        </div>
+        ${second ? "" : '<a class="page-link next" href="?s=Example&amp;post_type=fictionposts&amp;paged=2">Next</a>'}
+      `,
+      );
+    };
+
+    const query = { title: "Example" };
+    const first = await ScribbleHub.getSearchResults(query, undefined, undefined);
+    const second = await ScribbleHub.getSearchResults(
+      query,
+      first.metadata as { nextUrl?: string },
+      undefined,
+    );
+    expect(first.items.map((item) => item.mangaId)).to.deep.equal(["123/example"]);
+    expect(second.items.map((item) => item.mangaId)).to.deep.equal(["234/example"]);
+    expect(requests[1]).to.contain("paged=2");
+    expect(second.metadata).to.equal(undefined);
+  });
+
   suite.test("adult genres and tags receive an adult rating", async () => {
     Application.scheduleRequest = async ({ url }) =>
       makeResponse(

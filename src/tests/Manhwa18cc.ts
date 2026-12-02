@@ -94,6 +94,25 @@ export async function runTests(logger: TestLogger) {
     expect(urls[1]).to.equal("https://manhwa18.cc/webtoons/2?orderby=trending");
   });
 
+  suite.test("query-only next links stay on the current search path", async () => {
+    const urls = respond((url) =>
+      url.includes("page=2")
+        ? listing([item("second", "Second")], "https://external.example/search?page=3")
+        : listing([item("first", "First")], "?s=example&page=2"),
+    );
+    const extension = new Manhwa18ccExtension();
+    const query = { title: "example" };
+    const first = await extension.getSearchResults(query, undefined, undefined);
+    const second = await extension.getSearchResults(
+      query,
+      first.metadata as { next?: string },
+      undefined,
+    );
+    expect(urls[1]?.split("?")[0]).to.equal(urls[0]?.split("?")[0]);
+    expect(second.items[0]?.mangaId).to.equal("second");
+    expect(second.metadata).to.equal(undefined);
+  });
+
   suite.test("search hides raw copies unless turned off", async () => {
     const urls = respond(() =>
       listing([

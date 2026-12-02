@@ -5,6 +5,7 @@ import {
   ChapterDetails,
   ChapterProviding,
   CloudflareBypassRequestProviding,
+  CloudflareError,
   ContentRating,
   Cookie,
   CookieStorageInterceptor,
@@ -457,13 +458,30 @@ export class MVLEmpyrExtension implements MVLEmpyrImplementation {
     const posts: ChapterPost[] = [];
     const first = await this.fetchPosts(`tags=${tag}&per_page=${CHAPTER_PAGE_SIZE}&page=1`);
     posts.push(...first.posts);
-    // Fetch the remaining pages in parallel
-    const rest = await Promise.all(
-      Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, i) =>
-        this.fetchPosts(`tags=${tag}&per_page=${CHAPTER_PAGE_SIZE}&page=${i + 2}`),
-      ),
-    );
-    for (const page of rest) posts.push(...page.posts);
+    // Keep the request queue bounded for novels with long chapter lists.
+    const concurrency = 4;
+    for (let page = 2; page <= first.totalPages; page += concurrency) {
+      const batch = await Promise.allSettled(
+        Array.from({ length: Math.min(concurrency, first.totalPages - page + 1) }, async (_, i) => {
+          const query = `tags=${tag}&per_page=${CHAPTER_PAGE_SIZE}&page=${page + i}`;
+          try {
+            return await this.fetchPosts(query);
+          } catch (error) {
+            if (error instanceof CloudflareError) throw error;
+            return this.fetchPosts(query);
+          }
+        }),
+      );
+      for (const result of batch) {
+        if (result.status === "fulfilled") {
+          posts.push(...result.value.posts);
+        } else if (result.reason instanceof CloudflareError) {
+          throw result.reason;
+        } else {
+          console.warn("MVLEMPYR: could not load a chapter-list page", result.reason);
+        }
+      }
+    }
 
     const chapters: Chapter[] = [];
     const seen = new Set<string>();
@@ -580,7 +598,11 @@ export class MVLEmpyrExtension implements MVLEmpyrImplementation {
     const totalHeader = Object.entries(response.headers ?? {}).find(
       ([key]) => key.toLowerCase() === "x-wp-totalpages",
     )?.[1];
-    return { posts, totalPages: Number.parseInt(totalHeader ?? "1", 10) || 1 };
+    const totalPages = Number(totalHeader ?? 1);
+    if (!Number.isSafeInteger(totalPages) || totalPages < 0 || totalPages > 1_000) {
+      throw new Error(`MVLEMPYR: invalid page count for ${url}`);
+    }
+    return { posts, totalPages };
   }
 
   private async fetchJson<T>(url: string): Promise<T> {

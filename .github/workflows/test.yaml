@@ -24,6 +24,8 @@ jobs:
           cache: npm
       - name: Install Dependencies
         run: npm ci
+      - name: Type Check
+        run: npm run tsc -- --noEmit
       - name: Run Tests
         run: npm test
       - name: Check Test Results

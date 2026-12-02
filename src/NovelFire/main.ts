@@ -195,7 +195,7 @@ export class NovelFireExtension implements NovelFireImplementation {
       {
         id: "updated_section",
         title: "Recently Updated",
-        type: DiscoverSectionType.chapterUpdates,
+        type: DiscoverSectionType.simpleCarousel,
       },
       {
         id: "new_section",
@@ -670,9 +670,8 @@ export class NovelFireExtension implements NovelFireImplementation {
       if (title && mangaId && !collectedIds.includes(mangaId)) {
         collectedIds.push(mangaId);
         items.push({
-          type: "chapterUpdatesCarouselItem",
+          type: "simpleCarouselItem",
           mangaId: mangaId,
-          chapterId: "",
           imageUrl: coverUrl,
           title: title,
           subtitle: chapters ? `${chapters} chapters` : undefined,

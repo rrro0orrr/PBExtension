@@ -75,6 +75,7 @@ export interface PageMetadata extends JSONObject {
   mangaPage?: number;
   novelIds?: string[];
   mangaIds?: string[];
+  displayedIds?: string[];
 }
 
 // Each value is a page of the site's category directory, which lists one at a time.

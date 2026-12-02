@@ -205,7 +205,7 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
       types.map((type) => (streams[type] ? fetchPage(type, streams[type]) : undefined)),
     );
     const items: ListingItem[] = [];
-    const seen = new Set<string>();
+    const displayedIds = new Set(metadata?.displayedIds);
     const next: PageMetadata = { page: page + 1, novelPage: 0, mangaPage: 0 };
     let successfulStreams = 0;
     let firstError: unknown;
@@ -231,8 +231,8 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
         if (visited.has(item.mangaId)) continue;
         visited.add(item.mangaId);
         discovered++;
-        if (!item.imageUrl || seen.has(item.mangaId)) continue;
-        seen.add(item.mangaId);
+        if (!item.imageUrl || displayedIds.has(item.mangaId)) continue;
+        displayedIds.add(item.mangaId);
         items.push(item);
       }
       if (books.length >= PAGE_SIZE && discovered > 0) {
@@ -246,7 +246,11 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
     ) {
       throw firstError;
     }
-    return { items, metadata: next.novelPage || next.mangaPage ? next : undefined };
+    return {
+      items,
+      metadata:
+        next.novelPage || next.mangaPage ? { ...next, displayedIds: [...displayedIds] } : undefined,
+    };
   }
 
   // Details still load when the genre list cannot be read; their tags then keep their names.

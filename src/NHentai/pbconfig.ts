@@ -5,7 +5,7 @@ import { ContentRating, ExtensionInfo, SourceIntents } from "@paperback/types";
 export default {
   name: "NHentai",
   description: "Extension that pulls content from nhentai.net",
-  version: "2.9.9",
+  version: "2.9.10",
   icon: "icon.png",
   language: "multi",
   contentRating: ContentRating.ADULT,

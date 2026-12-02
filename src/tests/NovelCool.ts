@@ -89,6 +89,28 @@ export async function runTests(logger: TestLogger) {
     }
   });
 
+  suite.test("deduplicates displayed books across streams and pages", async () => {
+    Application.scheduleRequest = async ({ url, body }) => {
+      const novel = String(body).includes("lc_type=novel");
+      const second = String(body).includes("page=2");
+      const book = (id: string) => ({ id, name: id, cover: "/cover.jpg" });
+      const list = second
+        ? novel
+          ? []
+          : [book("novel-0"), book("new-manga")]
+        : Array.from({ length: 20 }, (_, i) => book((novel ? "novel-" : "manga-") + i));
+      return [
+        { url, status: 200, headers: {}, cookies: [] },
+        new TextEncoder().encode(JSON.stringify({ error_code: "success", list })).buffer,
+      ];
+    };
+    const query = { title: "Example" };
+    const first = await NovelCool.getSearchResults(query, undefined);
+    expect(first.items).to.have.length(40);
+    const second = await NovelCool.getSearchResults(query, first.metadata as { page: number });
+    expect(second.items.map(({ mangaId }) => mangaId)).to.deep.equal(["new-manga"]);
+  });
+
   try {
     await suite.run();
   } finally {

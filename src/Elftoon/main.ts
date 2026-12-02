@@ -14,6 +14,7 @@ import {
   DiscoverSectionType,
   Extension,
   MangaProviding,
+  Metadata,
   PagedResults,
   Request,
   SearchQuery,
@@ -83,26 +84,28 @@ export class ElftoonExtension implements ElftoonImplementation {
 
   async getDiscoverSectionItems(
     section: DiscoverSection,
-    metadata: ElftoonMetadata | undefined,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
+    const pageMetadata = metadata as ElftoonMetadata | undefined;
     switch (section.id) {
       case "trending_section":
-        return this.getTrendingSectionItems(metadata);
+        return this.getTrendingSectionItems(pageMetadata);
       case "latest_updates_section":
-        return this.getLatestUpdatesSectionItems(metadata);
+        return this.getLatestUpdatesSectionItems(pageMetadata);
       case "popular_section":
-        return this.getPopularSectionItems(metadata);
+        return this.getPopularSectionItems(pageMetadata);
       default:
         return { items: [] };
     }
   }
 
   async getSearchResults(
-    query: SearchQuery,
-    metadata: ElftoonMetadata | undefined,
+    query: SearchQuery<Metadata>,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
-    const page = metadata?.page ?? 1;
-    const collectedIds = metadata?.searchCollectedIds ?? [];
+    const pageMetadata = metadata as ElftoonMetadata | undefined;
+    const page = pageMetadata?.page ?? 1;
+    const collectedIds = pageMetadata?.searchCollectedIds ?? [];
     const titleQuery = (query.title || "").trim();
 
     if (!titleQuery) {
@@ -481,6 +484,8 @@ export class ElftoonExtension implements ElftoonImplementation {
       throw new Error("Failed to parse chapter image data");
       }
     }
+
+    if (!pages.length) throw new Error(`Elftoon: no pages found for ${chapter.chapterId}`);
 
     return {
       id: chapter.chapterId,

@@ -34,6 +34,8 @@ import {
   SORT_OPTIONS,
   STATE_KEYS,
   type BrowseOrder,
+  type BrowseResponse,
+  type ContentType,
   type ListingItem,
   type PageMetadata,
   type SearchMetadata,
@@ -168,12 +170,10 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
     metadata: PageMetadata | undefined,
     mapper: (item: ReturnType<typeof parseApiListings>[number]) => DiscoverSectionItem,
   ): Promise<PagedResults<DiscoverSectionItem>> {
-    const page = metadata?.page ?? 1;
-    const items = await this.getBrowseItems(order, page);
-    return {
-      items: items.filter((item) => item.imageUrl.length > 0).map(mapper),
-      metadata: items.length >= PAGE_SIZE ? { page: page + 1 } : undefined,
-    };
+    const result = await this.getCombinedListings(metadata, (type, page) =>
+      fetchBrowse(order, type, page),
+    );
+    return { ...result, items: result.items.map(mapper) };
   }
 
   private async getHtmlSection(
@@ -191,17 +191,62 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
     };
   }
 
-  private async getBrowseItems(order: BrowseOrder, page: number) {
-    const [novels, manga] = await Promise.all([
-      fetchBrowse(order, "novel", page),
-      fetchBrowse(order, "manga", page),
-    ]);
+  private async getCombinedListings(
+    metadata: PageMetadata | undefined,
+    fetchPage: (type: ContentType, page: number) => Promise<BrowseResponse>,
+  ): Promise<PagedResults<ListingItem>> {
+    const page = metadata?.page ?? 1;
+    const streams = {
+      novel: metadata?.novelPage ?? page,
+      manga: metadata?.mangaPage ?? page,
+    };
+    const types = ["novel", "manga"] as const;
+    const results = await Promise.allSettled(
+      types.map((type) => (streams[type] ? fetchPage(type, streams[type]) : undefined)),
+    );
+    const items: ListingItem[] = [];
     const seen = new Set<string>();
-    return parseApiListings([...(novels.list ?? []), ...(manga.list ?? [])]).filter((item) => {
-      if (seen.has(item.mangaId)) return false;
-      seen.add(item.mangaId);
-      return true;
-    });
+    const next: PageMetadata = { page: page + 1, novelPage: 0, mangaPage: 0 };
+    let successfulStreams = 0;
+    let firstError: unknown;
+
+    for (const [index, result] of results.entries()) {
+      const type = types[index];
+      if (result.status === "rejected") {
+        if (result.reason instanceof CloudflareError || firstError === undefined) {
+          firstError = result.reason;
+        }
+        next[type === "novel" ? "novelPage" : "mangaPage"] = streams[type];
+        const idsKey = type === "novel" ? "novelIds" : "mangaIds";
+        next[idsKey] = metadata?.[idsKey];
+        continue;
+      }
+      if (!result.value) continue;
+      successfulStreams++;
+      const books = result.value.list ?? [];
+      const idsKey = type === "novel" ? "novelIds" : "mangaIds";
+      const visited = new Set(metadata?.[idsKey]);
+      let discovered = 0;
+      for (const item of parseApiListings(books)) {
+        if (visited.has(item.mangaId)) continue;
+        visited.add(item.mangaId);
+        discovered++;
+        if (!item.imageUrl || seen.has(item.mangaId)) continue;
+        seen.add(item.mangaId);
+        items.push(item);
+      }
+      if (books.length >= PAGE_SIZE && discovered > 0) {
+        next[type === "novel" ? "novelPage" : "mangaPage"] = streams[type] + 1;
+        next[idsKey] = [...visited];
+      }
+    }
+    if (
+      (!successfulStreams || (!items.length && firstError instanceof CloudflareError)) &&
+      firstError !== undefined
+    ) {
+      throw firstError;
+    }
+    return { items, metadata: next.novelPage || next.mangaPage ? next : undefined };
   }
 
   // Details still load when the genre list cannot be read; their tags then keep their names.
@@ -210,13 +255,18 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
       return (await this.getSearchOptions()).genres;
     } catch (error) {
       if (error instanceof CloudflareError) throw error;
-      this.searchOptionsPromise = undefined;
       return [];
     }
   }
 
   private getSearchOptions(): Promise<SearchOptions> {
-    return (this.searchOptionsPromise ??= fetchUrlPage("/category/").then(parseSearchOptions));
+    const pending = (this.searchOptionsPromise ??= fetchUrlPage("/category/")
+      .then(parseSearchOptions)
+      .catch((error: unknown) => {
+        if (this.searchOptionsPromise === pending) this.searchOptionsPromise = undefined;
+        throw error;
+      }));
+    return pending;
   }
 
   async getSortingOptions(_query: SearchQuery<SearchMetadata>): Promise<SortingOption[]> {
@@ -240,15 +290,10 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
     const title = (query.title ?? "").trim();
 
     if (title) {
-      const [novels, manga] = await Promise.all([
-        fetchBookSearch(title, "novel", page),
-        fetchBookSearch(title, "manga", page),
-      ]);
-      const items = parseApiListings([...(novels.list ?? []), ...(manga.list ?? [])]);
-      return {
-        items: items.filter((item) => item.imageUrl.length > 0).map(toSearchResultItem),
-        metadata: items.length >= PAGE_SIZE ? { page: page + 1 } : undefined,
-      };
+      const result = await this.getCombinedListings(metadata, (type, streamPage) =>
+        fetchBookSearch(title, type, streamPage),
+      );
+      return { ...result, items: result.items.map(toSearchResultItem) };
     }
 
     // The site's search form ignores its filters, so they browse the category directory instead,
@@ -259,11 +304,11 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
       : (searchMetadata.status?.[0] ?? searchMetadata.year?.[0] ?? searchMetadata.letter?.[0]);
 
     if (!category && sortingOption?.id !== "rating") {
-      const items = await this.getBrowseItems(browseOrderForSort(sortingOption?.id), page);
-      return {
-        items: items.filter((item) => item.imageUrl.length > 0).map(toSearchResultItem),
-        metadata: items.length >= PAGE_SIZE ? { page: page + 1 } : undefined,
-      };
+      const order = browseOrderForSort(sortingOption?.id);
+      const result = await this.getCombinedListings(metadata, (type, streamPage) =>
+        fetchBrowse(order, type, streamPage),
+      );
+      return { ...result, items: result.items.map(toSearchResultItem) };
     }
 
     const document = await fetchCategoryPage(

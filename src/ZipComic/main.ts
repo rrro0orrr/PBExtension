@@ -286,6 +286,8 @@ export class ZipComicExtension implements ZipComicImplementation {
       if (url) pages.push(url);
     });
 
+    if (!pages.length) throw new Error(`ZipComic: no pages found for ${chapter.chapterId}`);
+
     return {
       id: chapter.chapterId,
       mangaId: chapter.sourceManga.mangaId,

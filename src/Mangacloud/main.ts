@@ -25,14 +25,22 @@ import {
   TagSection,
   CloudflareBypassRequestProviding,
 } from "@paperback/types";
-import { MangacloudSearchForm, type MangacloudSearchMetadata } from "./forms/SearchForm";
-
 import { CheerioAPI } from "cheerio";
 import * as cheerio from "cheerio";
 import * as htmlparser2 from "htmlparser2";
 
+import { MangacloudSearchForm, type MangacloudSearchMetadata } from "./forms/SearchForm";
 import { MangacloudInterceptor } from "./interceptors";
-import { MostViewedMangaResponse, ApiResponse, UpdatedMangaResponse, MangaInfo, ChapterInfo, BrowseMangaResponse, SortOptions } from "./model";
+import {
+  MostViewedMangaResponse,
+  MangacloudMetadata,
+  ApiResponse,
+  UpdatedMangaResponse,
+  MangaInfo,
+  ChapterInfo,
+  BrowseMangaResponse,
+  SortOptions,
+} from "./model";
 
 const baseUrl = "https://mangacloud.org/";
 
@@ -75,19 +83,21 @@ export class MangacloudExtension implements MangacloudImplementation {
 
   async getDiscoverSectionItems(
     section: DiscoverSection,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     switch (section.id) {
       case "popular_section":
-        return this.getPopularSectionItems(section);
+        return this.getPopularSectionItems(section, metadata);
       case "updated_section":
-        return this.getUpdatedSectionItems(section);
+        return this.getUpdatedSectionItems(section, metadata);
       default:
         return { items: [] };
     }
   }
 
   async getAdvancedSearchForm(query: SearchQuery<Metadata>): Promise<AdvancedSearchForm> {
-    const meta = (query.metadata as { searchMeta?: MangacloudSearchMetadata } | undefined)?.searchMeta;
+    const meta = (query.metadata as { searchMeta?: MangacloudSearchMetadata } | undefined)
+      ?.searchMeta;
     return new MangacloudSearchForm(meta);
   }
 
@@ -100,7 +110,9 @@ export class MangacloudExtension implements MangacloudImplementation {
     metadata: Metadata | undefined,
     sortingOption: SortingOption | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
-    const page = 1;
+    const meta = metadata as MangacloudMetadata | undefined;
+    const page = meta?.page ?? 1;
+    const collectedIds = new Set(meta?.collectedIds);
     const body: Record<string, unknown> = { page };
 
     if (query.title && query.title.trim() !== "") {
@@ -111,7 +123,8 @@ export class MangacloudExtension implements MangacloudImplementation {
       body.sort = sortingOption.id;
     }
 
-    const searchMeta = (query.metadata as { searchMeta?: MangacloudSearchMetadata } | undefined)?.searchMeta;
+    const searchMeta = (query.metadata as { searchMeta?: MangacloudSearchMetadata } | undefined)
+      ?.searchMeta;
 
     const includes: string[] = [
       ...(searchMeta?.genreIncluded ?? []),
@@ -145,7 +158,8 @@ export class MangacloudExtension implements MangacloudImplementation {
     const items: SearchResultItem[] = [];
     for (const m of list) {
       const mangaId = m.id;
-      if (!mangaId) continue;
+      if (!mangaId || collectedIds.has(mangaId)) continue;
+      collectedIds.add(mangaId);
       items.push({
         mangaId,
         title: m.title,
@@ -157,10 +171,10 @@ export class MangacloudExtension implements MangacloudImplementation {
       });
     }
 
-    const hasNextPage = list.length > 0;
+    const hasNextPage = items.length > 0;
     return {
       items,
-      metadata: hasNextPage ? { page: page + 1 } : undefined,
+      metadata: hasNextPage ? { page: page + 1, collectedIds: [...collectedIds] } : undefined,
     };
   }
 
@@ -202,10 +216,7 @@ export class MangacloudExtension implements MangacloudImplementation {
         synopsis: info.description || "",
         rating: 0,
         contentRating: ContentRating.EVERYONE,
-        status: (info.status || "UNKNOWN") as
-          | "ONGOING"
-          | "COMPLETED"
-          | "UNKNOWN",
+        status: (info.status || "UNKNOWN") as "ONGOING" | "COMPLETED" | "UNKNOWN",
         tagGroups,
       },
     };
@@ -252,9 +263,7 @@ export class MangacloudExtension implements MangacloudImplementation {
     const pages: string[] = [];
     if (info.images && info.images.length > 0) {
       for (const img of info.images) {
-        pages.push(
-          `https://pika.mangacloud.org/${info.comic_id}/${info.id}/${img.id}.${img.f}`
-        );
+        pages.push(`https://pika.mangacloud.org/${info.comic_id}/${info.id}/${img.id}.${img.f}`);
       }
     }
 
@@ -267,9 +276,11 @@ export class MangacloudExtension implements MangacloudImplementation {
 
   private async getPopularSectionItems(
     _section: DiscoverSection,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
-    const page = 1;
-    const collectedIds: string[] = [];
+    const meta = metadata as MangacloudMetadata | undefined;
+    const page = meta?.page ?? 1;
+    const collectedIds = [...(meta?.collectedIds ?? [])];
 
     let apiUrl = `https://api.mangacloud.org/comic-popular-view/today`;
     if (page > 1) {
@@ -308,7 +319,7 @@ export class MangacloudExtension implements MangacloudImplementation {
       });
     }
 
-    const hasNextPage = list.length > 0;
+    const hasNextPage = items.length > 0;
 
     return {
       items,
@@ -318,9 +329,11 @@ export class MangacloudExtension implements MangacloudImplementation {
 
   private async getUpdatedSectionItems(
     _section: DiscoverSection,
+    metadata: Metadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
-    const page = 1;
-    const collectedIds: string[] = [];
+    const meta = metadata as MangacloudMetadata | undefined;
+    const page = meta?.page ?? 1;
+    const collectedIds = [...(meta?.collectedIds ?? [])];
 
     const apiUrl = `https://api.mangacloud.org/comic-updates`;
     const request: Request = {
@@ -339,7 +352,8 @@ export class MangacloudExtension implements MangacloudImplementation {
 
     for (const m of list) {
       const mangaId = m.id;
-      if (!mangaId || collectedIds.includes(mangaId)) continue;
+      const latestChapter = m.chapters?.[0];
+      if (!mangaId || !latestChapter?.id || collectedIds.includes(mangaId)) continue;
       collectedIds.push(mangaId);
 
       let coverUrl = "";
@@ -350,15 +364,15 @@ export class MangacloudExtension implements MangacloudImplementation {
       items.push({
         type: "chapterUpdatesCarouselItem",
         mangaId,
-        chapterId: "",
+        chapterId: latestChapter.id,
         imageUrl: coverUrl,
         title: m.title,
-        subtitle: m.chapters ? `${m.chapters.length} chapters` : undefined,
+        subtitle: String(latestChapter.number),
         metadata: undefined,
       });
     }
 
-    const hasNextPage = list.length > 0;
+    const hasNextPage = items.length > 0;
 
     return {
       items,
@@ -370,7 +384,7 @@ export class MangacloudExtension implements MangacloudImplementation {
     for (const cookie of this.cookieStorageInterceptor.cookies) {
       this.cookieStorageInterceptor.deleteCookie(cookie);
     }
-  
+
     for (const cookie of cookies) {
       if (cookie.expires && cookie.expires.getTime() <= Date.now()) {
         continue;

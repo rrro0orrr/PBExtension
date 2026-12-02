@@ -27,6 +27,8 @@ import {
   TagSection,
 } from "@paperback/types";
 import * as cheerio from "cheerio";
+
+import { stripTags } from "../utils/html/strip-tags";
 import { Hentai2readSearchForm, type Hentai2readSearchMetadata } from "./forms/SearchForm";
 import { Hentai2readInterceptor } from "./interceptors";
 import type {
@@ -300,6 +302,8 @@ export class Hentai2readExtension implements Hentai2readImplementation {
       .map((image) => absoluteUrl(image))
       .filter((image) => image.length > 0);
 
+    if (!pages.length) throw new Error(`Hentai2read: no pages found for ${chapter.chapterId}`);
+
     return {
       id: chapter.chapterId,
       mangaId: chapter.sourceManga.mangaId,
@@ -437,10 +441,7 @@ function descriptionText(description: unknown): string {
 
 function stripHtml(html: string): string {
   return Application.decodeHTMLEntities(
-    html
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/p>/gi, "\n\n")
-      .replace(/<[^>]+>/g, ""),
+    stripTags(html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n\n")),
   ).trim();
 }
 

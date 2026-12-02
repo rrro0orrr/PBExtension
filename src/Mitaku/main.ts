@@ -32,6 +32,7 @@ import {
 import * as cheerio from "cheerio";
 import type { Cheerio, CheerioAPI } from "cheerio";
 import type { Element } from "domhandler";
+
 import { Interceptor, MITAKU_DOMAIN } from "./interceptors";
 import pbconfig from "./pbconfig";
 
@@ -142,10 +143,13 @@ export class MitakuExtension implements MitakuImplementation {
       method: "GET",
     });
 
+    const pages = this.parseImages($);
+    if (!pages.length) throw new Error(`Mitaku: no pages found for ${chapter.chapterId}`);
+
     return {
       id: chapter.chapterId,
       mangaId,
-      pages: this.parseImages($),
+      pages,
     };
   }
 

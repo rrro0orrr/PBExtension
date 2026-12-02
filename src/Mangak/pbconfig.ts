@@ -3,7 +3,7 @@ import { ContentRating, ExtensionInfo, SourceIntents } from "@paperback/types";
 export default {
   name: "Mangak",
   description: "Extension that pulls content from mangak.io.",
-  version: "1.0.1",
+  version: "1.0.2",
   icon: "icon.png",
   language: "en",
   contentRating: ContentRating.MATURE,
@@ -23,6 +23,7 @@ export default {
   developers: [
     {
       name: "Karrot",
+      github: "https://github.com/karrot0",
     },
     {
       name: "Havilah",

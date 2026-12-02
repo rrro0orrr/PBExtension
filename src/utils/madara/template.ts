@@ -29,12 +29,14 @@ import {
   SortingOption,
   SourceManga,
   TagSection,
+  type Tag,
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 import { CheerioAPI, Cheerio } from "cheerio";
-import type { AnyNode } from "domhandler";
 import { render as renderDom } from "dom-serializer";
+import type { AnyNode } from "domhandler";
 import * as htmlparser2 from "htmlparser2";
+
 import { URLBuilder } from "../url-builder/base";
 import { decryptChapterProtector } from "./chapter-protector";
 import { MadaraSearchForm, MadaraSearchMeta } from "./forms";
@@ -46,7 +48,7 @@ import { getBaseUrlOverride, MadaraSettingsForm } from "./settings";
 // rather than an external image, so it can never 404/402/expire the way a
 // hosted placeholder can (the previous imageshack URL started returning
 // "402 Bandwidth Limit Exceeded", breaking every cover-less manga).
-const PLACEHOLDER_COVER =
+export const PLACEHOLDER_COVER =
   "data:image/svg+xml;base64," +
   "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAi" +
   "IGhlaWdodD0iNDUwIiB2aWV3Qm94PSIwIDAgMzAwIDQ1MCI+PHJlY3Qgd2lkdGg9IjMw" +
@@ -101,6 +103,8 @@ export interface MadaraConfig {
   discoverItemSelector?: string;
   /** Anchor selector for search list items (upstream `searchMangaUrlSelector`). */
   searchMangaUrlSelector?: string;
+  /** The site's advanced-search `genre[]` options. Omit for no genre picker. */
+  searchGenres?: Tag[];
   /** Chapter `<li>` selector (upstream `chapterListSelector`). */
   chapterListSelector?: string;
   /** Suffix appended to a chapter URL. Default `?style=list`; set `""` to drop. */
@@ -135,11 +139,28 @@ interface MadaraMetadata {
   searchCollectedIds?: string[];
 }
 
+/** Internal marker header on the MadaraDex auth-refresh request. The
+ * interceptor strips it before the request is sent (it only exists so the
+ * refresh call is not itself gated on auth, which would recurse). Mirrors
+ * keiyoushi's `X-Mdx-Auth-Refresh` handling. */
+const MDX_REFRESH_MARKER = "x-mdx-auth-refresh";
+
+/** Hooks the interceptor uses to drive MadaraDex auth (see MadaraExtension). */
+interface MdxAuthHooks {
+  /** Make sure `mdx_fp` + `mdx_auth` exist; `force` re-issues `mdx_auth`. */
+  ensure(force?: boolean): Promise<void>;
+  /** Current MadaraDex cookies as `{ name: value }`. */
+  cookies(): Record<string, string>;
+}
+
 class MadaraInterceptor extends PaperbackInterceptor {
+  /** URLs currently being retried after a CDN 403, to prevent retry loops. */
+  private readonly retrying = new Set<string>();
+
   constructor(
     id: string,
     private readonly getBaseUrl: () => string,
-    private readonly mdxAuth: boolean = false,
+    private readonly mdx?: MdxAuthHooks,
   ) {
     super(id);
   }
@@ -147,6 +168,7 @@ class MadaraInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
     const baseUrl = this.getBaseUrl();
     const isImage = MadaraInterceptor.isImageRequest(request.url);
+    const isMdxRefresh = !!request.headers?.[MDX_REFRESH_MARKER];
     request.headers = {
       ...request.headers,
       referer: `${baseUrl}/`,
@@ -159,11 +181,22 @@ class MadaraInterceptor extends PaperbackInterceptor {
       "cache-control": "no-cache",
       pragma: "no-cache",
     };
-    if (this.mdxAuth) {
-      // Upstream MadaraDex sets this header on every request; the site's
-      // anti-bot rejects requests without it (images come from the same-site
-      // cdn.madaradex.org host).
+    if (this.mdx) {
+      // Browser-like fetch metadata. Images come from the same-site
+      // cdn.madaradex.org host. (Current upstream only sends sec-fetch-*
+      // headers on the auth-refresh XHR; kept here because the site has been
+      // working with it.)
       request.headers["sec-fetch-site"] = "same-site";
+      if (isMdxRefresh) {
+        // Marker is internal only; never send it to the site.
+        delete request.headers[MDX_REFRESH_MARKER];
+      } else {
+        // Upstream checks auth before EVERY request, not just chapter loads.
+        // Inject the cookies directly so they are present regardless of the
+        // order interceptors run in.
+        await this.mdx.ensure();
+        request.cookies = { ...request.cookies, ...this.mdx.cookies() };
+      }
     }
     if (isImage) {
       // Browsers omit the Origin header when loading <img> elements (Origin is
@@ -187,7 +220,11 @@ class MadaraInterceptor extends PaperbackInterceptor {
     data: ArrayBuffer,
   ): Promise<ArrayBuffer> {
     const cfMitigated = response.headers?.["cf-mitigated"];
-    if (cfMitigated === "challenge") {
+    const isRecaptcha =
+      response.status === 403 &&
+      !MadaraInterceptor.isImageRequest(request.url) &&
+      Application.arrayBufferToUTF8String(data).includes("recaptcha");
+    if (cfMitigated === "challenge" || isRecaptcha) {
       throw new CloudflareError({
         url: request.url,
         method: request.method ?? "GET",
@@ -196,7 +233,36 @@ class MadaraInterceptor extends PaperbackInterceptor {
         },
       });
     }
+
+    // MadaraDex: a 403 from the image CDN means `mdx_auth` was rejected
+    // (expired or revoked server-side). Re-issue it and retry the image once,
+    // as upstream does. Without this, images stay broken until the cookie
+    // expires on its own.
+    if (
+      this.mdx &&
+      response.status === 403 &&
+      MadaraInterceptor.isMdxCdn(request.url) &&
+      !this.retrying.has(request.url)
+    ) {
+      this.retrying.add(request.url);
+      try {
+        await this.mdx.ensure(true);
+        const [retryResponse, retryData] = await Application.scheduleRequest({
+          url: request.url,
+          method: request.method ?? "GET",
+        });
+        if (retryResponse.status < 400) return retryData;
+      } catch {
+        // fall through and return the original response body
+      } finally {
+        this.retrying.delete(request.url);
+      }
+    }
     return data;
+  }
+
+  private static isMdxCdn(url: string): boolean {
+    return /^https?:\/\/cdn\.madaradex\.org\//i.test(url);
   }
 }
 
@@ -225,6 +291,7 @@ export class MadaraExtension implements MadaraImplementation {
   readonly popularMangaUrlSelector: string;
   readonly discoverItemSelector: string;
   readonly searchMangaUrlSelector: string;
+  readonly searchGenres: Tag[];
   readonly chapterListSelector: string;
   readonly chapterUrlSuffix: string;
   readonly pageListSelector: string;
@@ -270,6 +337,7 @@ export class MadaraExtension implements MadaraImplementation {
     this.popularMangaUrlSelector = config.popularMangaUrlSelector ?? "div.post-title a";
     this.discoverItemSelector = config.discoverItemSelector ?? "div.page-item-detail, .manga__item";
     this.searchMangaUrlSelector = config.searchMangaUrlSelector ?? "div.post-title a";
+    this.searchGenres = config.searchGenres ?? [];
     this.chapterListSelector = config.chapterListSelector ?? "li.wp-manga-chapter";
     this.chapterUrlSuffix = config.chapterUrlSuffix ?? "?style=list";
     this.nextPageSelector =
@@ -286,7 +354,16 @@ export class MadaraExtension implements MadaraImplementation {
     this.mangaDetailsArtistSelector = config.mangaDetailsArtistSelector;
     this.mdxAuth = config.mdxAuth ?? false;
 
-    this.requestManager = new MadaraInterceptor("main", () => this.baseUrl, this.mdxAuth);
+    this.requestManager = new MadaraInterceptor(
+      "main",
+      () => this.baseUrl,
+      this.mdxAuth
+        ? {
+            ensure: (force?: boolean) => this.ensureMdxAuth(force),
+            cookies: () => this.mdxCookies(),
+          }
+        : undefined,
+    );
   }
 
   async getSettingsForm(): Promise<Form> {
@@ -297,55 +374,102 @@ export class MadaraExtension implements MadaraImplementation {
     this.requestManager.registerInterceptor();
     this.cookieStorageInterceptor.registerInterceptor();
     this.globalRateLimiter.registerInterceptor();
-    await this.ensureMdxAuth();
+    // MadaraDex auth is established lazily by the interceptor on the first
+    // request, so startup no longer waits on a network round-trip.
   }
 
   // ----------------------------------------------------------------
   // MadaraDex anti-bot auth (no-op unless `mdxAuth` is enabled)
   // ----------------------------------------------------------------
 
-  /**
-   * Establish the `mdx_fp` / `mdx_auth` cookie pair MadaraDex requires before
-   * it serves real chapter images. Mirrors keiyoushi's `refreshAuth()`:
-   *   1. If no `mdx_fp` cookie exists, mint a random 16-byte hex fingerprint
-   *      and store it (30-day expiry, domain-scoped so it applies to the
-   *      `cdn.madaradex.org` image subdomain too).
-   *   2. If either `mdx_fp` or `mdx_auth` is missing, POST
-   *      `action=mdx_auth_refresh` to `/wp-admin/admin-ajax.php` with the
-   *      `X-Mdx-Auth-Refresh: 1` header; the response Set-Cookie supplies
-   *      `mdx_auth`, captured automatically by the CookieStorageInterceptor.
-   * Cheap to call repeatedly: it short-circuits once both cookies are present.
-   */
-  private async ensureMdxAuth(): Promise<void> {
-    if (!this.mdxAuth) return;
-    const host = this.baseUrl.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-    // Cookie domain without a leading dot; RFC 6265 domain-match covers
-    // subdomains (e.g. cdn.<host>).
-    const cookieDomain = host.replace(/^www\./, "");
-    const stored = this.cookieStorageInterceptor.cookiesForUrl(this.baseUrl);
-    const hasFp = stored.some((c) => c.name === "mdx_fp");
-    const hasAuth = stored.some((c) => c.name === "mdx_auth");
-    if (hasFp && hasAuth) return;
+  /** In-flight auth refresh, shared so concurrent requests refresh once. */
+  private mdxRefresh?: Promise<void>;
+  /** Time of the last refresh attempt (ms), to avoid hammering the endpoint. */
+  private mdxLastRefresh = 0;
 
-    if (!hasFp) {
+  private get mdxCookieDomain(): string {
+    // Cookie domain without a leading dot; domain-match covers subdomains
+    // (e.g. cdn.<host>).
+    return this.baseUrl
+      .replace(/^https?:\/\//, "")
+      .replace(/\/.*$/, "")
+      .replace(/^www\./, "");
+  }
+
+  private mdxCookieList(): Cookie[] {
+    return this.cookieStorageInterceptor
+      .cookiesForUrl(this.baseUrl)
+      .filter((c) => c.name === "mdx_fp" || c.name === "mdx_auth");
+  }
+
+  private mdxCookies(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const c of this.mdxCookieList()) out[c.name] = c.value;
+    return out;
+  }
+
+  /**
+   * Ensure the `mdx_fp` / `mdx_auth` cookie pair MadaraDex requires before it
+   * serves real chapter images (otherwise it returns decoy pages). Mirrors
+   * keiyoushi's `refreshAuth()`:
+   *   1. If no `mdx_fp` cookie exists, mint a random 16-byte hex fingerprint
+   *      (30-day expiry, domain-scoped so it also covers cdn.madaradex.org).
+   *   2. POST `action=mdx_auth_refresh` to `/wp-admin/admin-ajax.php`; the
+   *      response Set-Cookie supplies `mdx_auth`, captured by the
+   *      CookieStorageInterceptor.
+   * Called by the interceptor before every request (cheap once both cookies
+   * exist) and with `force` after a CDN 403 to replace a rejected token.
+   * Concurrent callers share one refresh; failed attempts back off.
+   */
+  private ensureMdxAuth(force = false): Promise<void> {
+    if (!this.mdxAuth) return Promise.resolve();
+    if (this.mdxRefresh) return this.mdxRefresh;
+
+    const names = this.mdxCookieList().map((c) => c.name);
+    const complete = names.includes("mdx_fp") && names.includes("mdx_auth");
+    if (complete && !force) return Promise.resolve();
+
+    // Back off: 15s between routine attempts (e.g. while the endpoint is
+    // failing), 10s between forced ones (many images can 403 at once).
+    const sinceLast = Date.now() - this.mdxLastRefresh;
+    if (sinceLast < (force ? 10000 : 15000)) return Promise.resolve();
+
+    this.mdxRefresh = this.refreshMdxAuth(force).finally(() => {
+      this.mdxRefresh = undefined;
+    });
+    return this.mdxRefresh;
+  }
+
+  private async refreshMdxAuth(force: boolean): Promise<void> {
+    this.mdxLastRefresh = Date.now();
+    const existing = this.mdxCookieList();
+
+    if (force) {
+      // Drop the rejected token so a stale value can't be re-sent.
+      for (const c of existing) {
+        if (c.name === "mdx_auth") this.cookieStorageInterceptor.deleteCookie(c);
+      }
+    }
+
+    if (!existing.some((c) => c.name === "mdx_fp")) {
       this.cookieStorageInterceptor.setCookie({
         name: "mdx_fp",
         value: randomHex16(),
-        domain: cookieDomain,
+        domain: this.mdxCookieDomain,
         path: "/",
         expires: new Date(Date.now() + 2592000000),
       });
     }
 
-    // Refresh the server-issued auth token. Errors here are non-fatal — the
-    // chapter fetch will still be attempted and surface its own error.
+    // Errors are non-fatal: the original request still goes ahead and
+    // surfaces its own error.
     try {
       await Application.scheduleRequest({
         url: `${this.baseUrl}/wp-admin/admin-ajax.php`,
         method: "POST",
         headers: {
           "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
-          "x-mdx-auth-refresh": "1",
+          [MDX_REFRESH_MARKER]: "1",
           "x-requested-with": "XMLHttpRequest",
         },
         body: "action=mdx_auth_refresh",
@@ -391,7 +515,7 @@ export class MadaraExtension implements MadaraImplementation {
 
   async getAdvancedSearchForm(query: SearchQuery<Metadata>): Promise<AdvancedSearchForm> {
     const meta = query.metadata as { searchMeta?: MadaraSearchMeta } | undefined;
-    return new MadaraSearchForm(meta?.searchMeta);
+    return new MadaraSearchForm(meta?.searchMeta, this.searchGenres);
   }
 
   async getDiscoverSectionItems(
@@ -544,7 +668,7 @@ export class MadaraExtension implements MadaraImplementation {
   async getSearchResults(
     query: SearchQuery<Metadata>,
     metadata: Metadata | undefined,
-    sortingOption?: SortingOption | undefined,
+    sortingOption: SortingOption | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
     const meta = metadata as MadaraMetadata | undefined;
     const page = meta?.page ?? 1;
@@ -561,6 +685,7 @@ export class MadaraExtension implements MadaraImplementation {
         searchMeta.artist ||
         searchMeta.release ||
         (searchMeta.status && searchMeta.status.length > 0) ||
+        (searchMeta.genres && searchMeta.genres.length > 0) ||
         (searchMeta.orderBy && searchMeta.orderBy.length > 0 && searchMeta.orderBy[0] !== "") ||
         (searchMeta.adult && searchMeta.adult.length > 0 && searchMeta.adult[0] !== "") ||
         (searchMeta.genreCondition &&
@@ -605,6 +730,12 @@ export class MadaraExtension implements MadaraImplementation {
         }
         if (searchMeta.status && searchMeta.status.length > 0) {
           builder.addQuery("status", searchMeta.status);
+        }
+        const genres = (searchMeta.genres ?? []).filter((g) =>
+          this.searchGenres.some((o) => o.id === g),
+        );
+        if (genres.length > 0) {
+          builder.addQuery("genre", genres);
         }
         if (searchMeta.adult && searchMeta.adult.length > 0 && searchMeta.adult[0] !== "") {
           builder.addQuery("adult", searchMeta.adult[0]);
@@ -674,7 +805,7 @@ export class MadaraExtension implements MadaraImplementation {
   // ----------------------------------------------------------------
 
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
-    const url = this.buildMangaUrl(mangaId);
+    const url = this.buildMangaUrl(await this.resolveMangaId(mangaId));
     const $ = await this.fetchCheerio({ url, method: "GET" });
 
     // Upstream #18681 switched this from `text()` to Jsoup's `ownText()`: some
@@ -841,7 +972,8 @@ export class MadaraExtension implements MadaraImplementation {
   // ----------------------------------------------------------------
 
   async getChapters(sourceManga: SourceManga): Promise<Chapter[]> {
-    const mangaId = sourceManga.mangaId;
+    // Chapter ids are parsed relative to the slug, so resolve post ids first.
+    const mangaId = await this.resolveMangaId(sourceManga.mangaId);
     const mangaUrl = this.buildMangaUrl(mangaId);
 
     let $ = await this.fetchCheerio({ url: mangaUrl, method: "GET" });
@@ -990,7 +1122,8 @@ export class MadaraExtension implements MadaraImplementation {
       // than reconstructing (which would use the wrong path segment and 404).
       base = `${this.baseUrl.replace(/\/+$/, "")}${decodedId}`;
     } else {
-      base = `${this.baseUrl.replace(/\/+$/, "")}/${this.mangaSubString}/${this.safeDecode(chapter.sourceManga.mangaId)}/${decodedId}`;
+      const mangaId = await this.resolveMangaId(chapter.sourceManga.mangaId);
+      base = `${this.baseUrl.replace(/\/+$/, "")}/${this.mangaSubString}/${this.safeDecode(mangaId)}/${decodedId}`;
     }
     const path = base.replace(/\/+$/, "") + "/";
     // Upstream Madara 1.6 (#18075) made `?style=list` CONDITIONAL: the plain
@@ -1008,11 +1141,6 @@ export class MadaraExtension implements MadaraImplementation {
     } else {
       url = path + this.chapterUrlSuffix;
     }
-
-    // Ensure the MadaraDex anti-bot cookies are present before fetching the
-    // reader page; without them the site returns decoy images. No-op for every
-    // other Madara source.
-    await this.ensureMdxAuth();
 
     let $ = await this.fetchCheerio({ url, method: "GET" });
     if (styleListFallback && $("#single-pager").length > 0) {
@@ -1177,6 +1305,65 @@ export class MadaraExtension implements MadaraImplementation {
     return new URLBuilder(this.baseUrl).addPath(this.mangaSubString).addPath(mangaId).build();
   }
 
+  /** postId -> slug lookups resolved this session. */
+  private readonly postIdSlugs = new Map<string, string>();
+
+  /**
+   * Map a numeric WordPress post id to the manga's current slug.
+   *
+   * The Inkdex Madara extensions publish sources under the same names as ours
+   * (e.g. "MadaraDex") but store the WP post id as the mangaId. Paperback
+   * treats them as the same source, so library entries added through Inkdex
+   * reach us as e.g. "1234" and `/title/1234/` 404s ("Content not found").
+   * WordPress resolves `/?p=<postId>` with a redirect to the canonical
+   * `/<mangaSubString>/<slug>/` page, so follow it and read the slug back.
+   * Any other mangaId (and a numeric one the site doesn't resolve, i.e. a real
+   * all-digit slug) is returned unchanged.
+   */
+  protected async resolveMangaId(mangaId: string): Promise<string> {
+    if (!/^\d+$/.test(mangaId)) return mangaId;
+    const cached = this.postIdSlugs.get(mangaId);
+    if (cached) return cached;
+
+    const stateKey = `madara.postIdSlug.${this.sourceName}.${mangaId}`;
+    const stored = Application.getState(stateKey);
+    if (typeof stored === "string" && stored) {
+      this.postIdSlugs.set(mangaId, stored);
+      return stored;
+    }
+
+    let slug: string | undefined;
+    try {
+      const [response, data] = await Application.scheduleRequest({
+        url: `${this.baseUrl.replace(/\/+$/, "")}/?p=${mangaId}`,
+        method: "GET",
+      });
+      if (response.status < 400) {
+        const $ = cheerio.load(Application.arrayBufferToUTF8String(data));
+        const candidates = [
+          response.url,
+          $('link[rel="canonical"]').attr("href"),
+          $('meta[property="og:url"]').attr("content"),
+        ];
+        const marker = new RegExp(`/${this.mangaSubString}/([^/?#]+)`);
+        for (const candidate of candidates) {
+          const match = candidate?.match(marker);
+          if (match && match[1] !== mangaId) {
+            slug = this.toSafeId(this.safeDecode(match[1]));
+            break;
+          }
+        }
+      }
+    } catch {
+      // fall through: treat the id as a slug
+    }
+    if (!slug) return mangaId;
+
+    this.postIdSlugs.set(mangaId, slug);
+    Application.setState(slug, stateKey);
+    return slug;
+  }
+
   protected parseChapterId(href: string, mangaId: string): string {
     const cleaned = href.replace(/[?#].*$/, "").replace(/\/$/, "");
     // mangaId may be percent-encoded; the raw href is not, so decode it
@@ -1227,7 +1414,10 @@ export class MadaraExtension implements MadaraImplementation {
 
   protected imageFromElement(img: Cheerio<AnyNode>): string {
     if (!img || img.length === 0) return "";
-    let src = img.attr("data-src") || img.attr("data-lazy-src") || "";
+    // `data-mdx-protected-src`: MadaraDex reader images carry their real URL
+    // only in this attribute (its page JS copies it to `src` once verified).
+    let src =
+      img.attr("data-src") || img.attr("data-lazy-src") || img.attr("data-mdx-protected-src") || "";
 
     if (!src) {
       const srcset = img.attr("srcset");
@@ -1308,6 +1498,9 @@ export class MadaraExtension implements MadaraImplementation {
     _localStorage: Record<string, string>,
   ): Promise<void> {
     for (const cookie of this.cookieStorageInterceptor.cookies) {
+      // Keep the MadaraDex fingerprint/auth pair: clearing it would force a
+      // new device fingerprint after every Cloudflare bypass.
+      if (cookie.name === "mdx_fp" || cookie.name === "mdx_auth") continue;
       this.cookieStorageInterceptor.deleteCookie(cookie);
     }
 
@@ -1323,6 +1516,11 @@ export class MadaraExtension implements MadaraImplementation {
     const [response, data] = await Application.scheduleRequest(request);
     if (response.status === 404) {
       throw new Error("Content not found");
+    }
+    // Don't parse an error page (403/5xx) as if it were content: that shows
+    // up as an empty list or a misleading "No pages found".
+    if (response.status >= 400) {
+      throw new Error(`Request failed (HTTP ${response.status}): ${request.url}`);
     }
     const htmlStr = Application.arrayBufferToUTF8String(data);
     const dom = htmlparser2.parseDocument(htmlStr);

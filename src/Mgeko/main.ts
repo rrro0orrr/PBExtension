@@ -28,14 +28,13 @@ import {
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
+
 import { MgekoInterceptor } from "./interceptors";
 import { MgekoSearchForm, type GenreState, type MgekoSearchMetadata } from "./SearchForm";
 
 // Built with Inkdex's Mgeko extension (inkdex/general-extensions) as the
 // reference for the site's endpoints and markup.
 const DOMAIN = "https://www.mgeko.cc";
-// Temporarily off while testing whether chapter dates crash Paperback
-const PUBLISH_DATES_ENABLED = false;
 const GENRE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 // Values accepted by /browse-comics/data/?sort=
@@ -127,8 +126,10 @@ type MgekoImplementation = Extension &
   CloudflareBypassRequestProviding;
 
 export class MgekoExtension implements MgekoImplementation {
+  // Cookies stay in memory: saving them to the app's state (stateManager) right after the
+  // title-details request is followed by a native Paperback crash (Date range trap).
   cookieStorageInterceptor = new CookieStorageInterceptor({
-    storage: "stateManager",
+    storage: "memory",
   });
   requestManager = new MgekoInterceptor("main");
   globalRateLimiter = new BasicRateLimiter("rateLimiter", {
@@ -333,11 +334,6 @@ export class MgekoExtension implements MgekoImplementation {
         .replace(/-?eng(?:-li)?\b/gi, "")
         .replace(/^[\s:–-]+/, "")
         .trim();
-      // TEMPORARY EXPERIMENT: chapter dates are left out to test whether they trigger the
-      // Paperback crash (a Swift Date range trap) when opening a title.
-      const date = PUBLISH_DATES_ENABLED
-        ? parseSiteDate($(el).find("time.chapter-update").attr("datetime"))
-        : undefined;
 
       chapters.push({
         chapterId,
@@ -348,7 +344,6 @@ export class MgekoExtension implements MgekoImplementation {
         volume: 0,
         sortingIndex: items.length - index,
         langCode: "en",
-        ...(date ? { publishDate: date } : {}),
       });
     });
 

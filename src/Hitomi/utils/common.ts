@@ -12,9 +12,7 @@ export class HitomiError extends Error {
   constructor(code: HitomiErrorCode, ...values: string[]) {
     switch (code) {
       case HitomiErrorCode.INVALID_VALUE: {
-        super(
-          `${values[0]} must ${values.length === 1 ? "be valid" : values[1]}`,
-        );
+        super(`${values[0]} must ${values.length === 1 ? "be valid" : values[1]}`);
         this.name = "INVALID_VALUE";
         break;
       }
@@ -34,7 +32,7 @@ export class HitomiError extends Error {
         break;
       }
       case HitomiErrorCode.REQEUST_REJECTED: {
-        super(`Request to '${values[0].replace(/'/g, "\\'")}' was rejected`);
+        super(`Request to '${values[0].replace(/\\/g, "\\\\").replace(/'/g, "\\'")}' was rejected`);
         this.name = "REQEUST_REJECTED";
         break;
       }

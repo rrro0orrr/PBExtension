@@ -37,6 +37,7 @@ const PAGE_DAYS = 3;
 
 interface DoujinsMetadata {
   page?: number;
+  latestEndMs?: number;
 }
 
 interface DoujinsSearchMeta {
@@ -190,7 +191,11 @@ export class DoujinsExtension implements DoujinsImplementation {
     if (section.id === "latest") {
       const meta = metadata as DoujinsMetadata | undefined;
       const page = meta?.page ?? 1;
-      const url = this.latestPageUrl(page);
+      const now = new Date();
+      const latestEndMs =
+        meta?.latestEndMs ??
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+      const url = this.latestPageUrl(page, latestEndMs);
       const [, data] = await Application.scheduleRequest({ url, method: "GET" });
       const json = JSON.parse(Application.arrayBufferToUTF8String(data)) as {
         folders?: unknown;
@@ -218,7 +223,7 @@ export class DoujinsExtension implements DoujinsImplementation {
       }
       return {
         items,
-        metadata: items.length > 0 ? { page: page + 1 } : undefined,
+        metadata: items.length > 0 ? { page: page + 1, latestEndMs } : undefined,
       };
     }
 
@@ -262,7 +267,9 @@ export class DoujinsExtension implements DoujinsImplementation {
       if (sort) params.push(`sort=${encodeURIComponent(sort)}`);
       url = `${BASE_URL}${searchMeta.series}?${params.join("&")}`;
     } else {
-      url = `${BASE_URL}${searchMeta?.period ?? "/top/month"}`;
+      const periodUrl = `${BASE_URL}${searchMeta?.period ?? "/top/month"}`;
+      const pageQuery = periodUrl.includes("?") ? "&" : "?";
+      url = page > 1 ? `${periodUrl}${pageQuery}page=${page}` : periodUrl;
     }
 
     const $ = await this.fetchCheerio({ url, method: "GET" });
@@ -419,6 +426,8 @@ export class DoujinsExtension implements DoujinsImplementation {
       if (file) pages.push(this.absoluteUrl(file));
     });
 
+    if (!pages.length) throw new Error(`Doujins: no pages found for ${chapter.chapterId}`);
+
     return {
       id: chapter.chapterId,
       mangaId: chapter.sourceManga.mangaId,
@@ -434,11 +443,8 @@ export class DoujinsExtension implements DoujinsImplementation {
   // Helpers
   // ----------------------------------------------------------------
 
-  private latestPageUrl(page: number): string {
+  private latestPageUrl(page: number, endMidnight: number): string {
     const dayMs = 24 * 60 * 60 * 1000;
-    // Midnight UTC tomorrow.
-    const now = new Date();
-    const endMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
     const endMs = endMidnight - PAGE_DAYS * (page - 1) * dayMs;
     const startMs = endMs - PAGE_DAYS * dayMs;
     const endSec = Math.floor(endMs / 1000);

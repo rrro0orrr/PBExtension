@@ -1,0 +1,79 @@
+import { type TestLogger } from "@paperback/types";
+import { expect } from "chai";
+
+import { NovelCool } from "../NovelCool/main.js";
+import { TestSuite } from "./suite.js";
+
+export async function runTests(logger: TestLogger) {
+  const suite = new TestSuite("NovelCool tests", logger);
+  const scheduleRequest = Application.scheduleRequest;
+
+  suite.test("retries advanced search options after a failed request", async () => {
+    let requests = 0;
+    Application.scheduleRequest = async ({ url }) => {
+      requests++;
+      if (requests === 1) throw new Error("temporary failure");
+      const body = new TextEncoder().encode("<html></html>").buffer;
+      return [{ url, status: 200, headers: {}, cookies: [] }, body];
+    };
+
+    const query = { title: "" };
+    const error = await NovelCool.getAdvancedSearchForm(query).catch((error: Error) => error);
+    expect(error).to.have.property("message", "temporary failure");
+    expect(await NovelCool.getAdvancedSearchForm(query)).to.have.property("getSections");
+    await NovelCool.getAdvancedSearchForm(query);
+    expect(requests).to.equal(2);
+  });
+
+  suite.test("keeps manga results and resumes only the novel search that failed", async () => {
+    const calls: string[] = [];
+    Application.scheduleRequest = async ({ url, body }) => {
+      const novel = typeof body === "string" && body.includes("lc_type=novel");
+      calls.push(novel ? "novel" : "manga");
+      const status = novel && calls.length === 1 ? 500 : 200;
+      const id = novel ? "101" : "202";
+      const response = {
+        error_code: "success",
+        list: [{ id, name: "Example", cover: "/cover.jpg" }],
+      };
+      return [
+        { url, status, headers: {}, cookies: [] },
+        new TextEncoder().encode(JSON.stringify(response)).buffer,
+      ];
+    };
+
+    const query = { title: "Example" };
+    const first = await NovelCool.getSearchResults(query, undefined);
+    expect(first.items.map((item) => item.mangaId)).to.deep.equal(["202"]);
+    const second = await NovelCool.getSearchResults(query, first.metadata as { page: number });
+    expect(second.items.map((item) => item.mangaId)).to.deep.equal(["101"]);
+    expect(second.metadata).to.equal(undefined);
+    expect(calls).to.deep.equal(["novel", "manga", "novel"]);
+  });
+
+  suite.test("repeated full search pages stop", async () => {
+    Application.scheduleRequest = async ({ url, body }) => {
+      const kind = String(body).includes("lc_type=novel") ? "novel" : "manga";
+      const list = Array.from({ length: 20 }, (_, i) => ({
+        id: kind + i,
+        name: kind + i,
+        cover: "/cover.jpg",
+      }));
+      return [
+        { url, status: 200, headers: {}, cookies: [] },
+        new TextEncoder().encode(JSON.stringify({ error_code: "success", list })).buffer,
+      ];
+    };
+    const query = { title: "Example" };
+    const first = await NovelCool.getSearchResults(query, undefined);
+    const second = await NovelCool.getSearchResults(query, first.metadata as { page: number });
+    expect(second.items).to.have.length(0);
+    expect(second.metadata).to.equal(undefined);
+  });
+
+  try {
+    await suite.run();
+  } finally {
+    Application.scheduleRequest = scheduleRequest;
+  }
+}

@@ -1,4 +1,5 @@
 import { AdvancedSearchForm, Section, TriStateSelectRow } from "@paperback/types";
+
 import { type ScribbleHubSearchMeta, GENRES } from "../model";
 
 export class ScribbleHubSearchForm extends AdvancedSearchForm {
@@ -32,10 +33,10 @@ export class ScribbleHubSearchForm extends AdvancedSearchForm {
           items: GENRES.filter((g) => g.id !== "0").map((g) => ({ id: g.id, title: g.label })),
           allowExclusion: true,
           allowEmptySelection: true,
-          onValueChange: Application.Selector<ScribbleHubSearchForm, (value: Record<string, "included" | "excluded">) => Promise<void>>(
-            this,
-            "updateGenres",
-          ),
+          onValueChange: Application.Selector<
+            ScribbleHubSearchForm,
+            (value: Record<string, "included" | "excluded">) => Promise<void>
+          >(this, "updateGenres"),
         }),
       ]),
     ];

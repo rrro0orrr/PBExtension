@@ -2,8 +2,8 @@ import { ContentRating, ExtensionInfo, SourceIntents } from "@paperback/types";
 
 export default {
   name: "NovelFire",
-  description: "Extension that pulls content from novelfire.net.",
-  version: "1.0.0-alpha.9",
+  description: "Extension that pulls content from novelphoenix.com (formerly novelfire.net).",
+  version: "1.0.0-alpha.13",
   icon: "icon.png",
   language: "en",
   contentRating: ContentRating.EVERYONE,
@@ -17,6 +17,7 @@ export default {
   developers: [
     {
       name: "Karrot",
+      github: "https://github.com/karrot0",
     },
   ],
 } satisfies ExtensionInfo;

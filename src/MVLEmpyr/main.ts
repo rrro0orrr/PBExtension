@@ -5,6 +5,7 @@ import {
   ChapterDetails,
   ChapterProviding,
   CloudflareBypassRequestProviding,
+  CloudflareError,
   ContentRating,
   Cookie,
   CookieStorageInterceptor,
@@ -26,6 +27,7 @@ import {
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
+
 import { MVLEmpyrInterceptor } from "./interceptors";
 import { MVLEmpyrSearchForm, type GenreState, type MVLEmpyrSearchMetadata } from "./SearchForm";
 
@@ -454,15 +456,27 @@ export class MVLEmpyrExtension implements MVLEmpyrImplementation {
 
     const tag = chapterTagId(code);
     const posts: ChapterPost[] = [];
-    const first = await this.fetchPosts(`tags=${tag}&per_page=${CHAPTER_PAGE_SIZE}&page=1`);
+    const fetchChapterPage = (page: number) =>
+      this.fetchPosts(`tags=${tag}&per_page=${CHAPTER_PAGE_SIZE}&page=${page}`, true);
+    const first = await fetchChapterPage(1);
     posts.push(...first.posts);
-    // Fetch the remaining pages in parallel
-    const rest = await Promise.all(
-      Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, i) =>
-        this.fetchPosts(`tags=${tag}&per_page=${CHAPTER_PAGE_SIZE}&page=${i + 2}`),
-      ),
-    );
-    for (const page of rest) posts.push(...page.posts);
+    const concurrency = 4;
+    for (let page = 2; page <= first.totalPages; page += concurrency) {
+      const batch = await Promise.allSettled(
+        Array.from({ length: Math.min(concurrency, first.totalPages - page + 1) }, (_, i) =>
+          fetchChapterPage(page + i),
+        ),
+      );
+      for (const [index, result] of batch.entries()) {
+        if (result.status === "rejected") {
+          if (result.reason instanceof CloudflareError) throw result.reason;
+          throw new Error(`MVLEMPYR: could not load chapter-list page ${page + index}`, {
+            cause: result.reason,
+          });
+        }
+        posts.push(...result.value.posts);
+      }
+    }
 
     const chapters: Chapter[] = [];
     const seen = new Set<string>();
@@ -571,15 +585,39 @@ export class MVLEmpyrExtension implements MVLEmpyrImplementation {
     return novels;
   }
 
-  private async fetchPosts(query: string): Promise<{ posts: ChapterPost[]; totalPages: number }> {
+  private async fetchPosts(
+    query: string,
+    retryTransient = false,
+  ): Promise<{ posts: ChapterPost[]; totalPages: number }> {
     const url = `${API}/posts?${query}&_fields=date,acf`;
-    const [response, data] = await Application.scheduleRequest({ url, method: "GET" });
+    const request = { url, method: "GET" } as const;
+    let [response, data] = await Application.scheduleRequest(request);
+    if (retryTransient && (response.status === 429 || response.status >= 500)) {
+      const retryAfter = Object.entries(response.headers ?? {}).find(
+        ([key]) => key.toLowerCase() === "retry-after",
+      )?.[1];
+      const delay =
+        retryAfter === undefined
+          ? 2
+          : /^\d+$/.test(retryAfter)
+            ? Number(retryAfter)
+            : (Date.parse(retryAfter) - Date.now()) / 1_000;
+      // Avoid retrying before the server permits it or blocking a reader indefinitely.
+      if (!Number.isFinite(delay) || delay <= 30) {
+        await Application.sleep(Number.isFinite(delay) ? Math.max(2, delay) : 2);
+        [response, data] = await Application.scheduleRequest(request);
+      }
+    }
     checkStatus(response.status, url);
     const posts = parseJson<ChapterPost[]>(data, url);
     const totalHeader = Object.entries(response.headers ?? {}).find(
       ([key]) => key.toLowerCase() === "x-wp-totalpages",
     )?.[1];
-    return { posts, totalPages: Number.parseInt(totalHeader ?? "1", 10) || 1 };
+    const totalPages = Number(totalHeader ?? 1);
+    if (!Number.isSafeInteger(totalPages) || totalPages < 0 || totalPages > 1_000) {
+      throw new Error(`MVLEMPYR: invalid page count for ${url}`);
+    }
+    return { posts, totalPages };
   }
 
   private async fetchJson<T>(url: string): Promise<T> {

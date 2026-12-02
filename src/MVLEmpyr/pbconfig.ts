@@ -3,7 +3,7 @@ import { ContentRating, ExtensionInfo, SourceIntents } from "@paperback/types";
 export default {
   name: "MVLEMPYR",
   description: "Extension that pulls web novels from mvlempyr.io.",
-  version: "1.0.1",
+  version: "1.0.3",
   icon: "icon.png",
   language: "en",
   contentRating: ContentRating.MATURE,
@@ -17,6 +17,7 @@ export default {
   developers: [
     {
       name: "Karrot",
+      github: "https://github.com/karrot0",
     },
   ],
 } satisfies ExtensionInfo;

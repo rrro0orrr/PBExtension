@@ -16,6 +16,7 @@ import {
   type TestLogger,
 } from "@paperback/types";
 import { expect } from "chai";
+import { load } from "cheerio";
 
 export type TestCase = {
   name: string;
@@ -243,7 +244,9 @@ export const registerDefaultTests = function (
             expect(chapterDetails.pages).to.not.be.empty;
             for (const page of chapterDetails.pages) expect(page.trim()).to.not.be.empty;
           } else if (chapterDetails.type === "html") {
-            expect(chapterDetails.html.replace(/<[^>]*>/g, "").trim()).to.not.be.empty;
+            const $ = load(chapterDetails.html);
+            $("script, style, noscript, template").remove();
+            expect($("body").text().trim()).to.not.be.empty;
           }
           suite.state[STATE_KEY.ChapterProviding.getChapterDetails] = chapterDetails;
         });

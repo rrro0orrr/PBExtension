@@ -1,4 +1,4 @@
-import { type TestLogger } from "@paperback/types";
+import { DiscoverSectionType, type TestLogger } from "@paperback/types";
 import { expect } from "chai";
 
 import { NovelFire } from "../NovelFire/main.js";
@@ -25,6 +25,33 @@ export async function runTests(logger: TestLogger) {
       const second = await NovelFire.getDiscoverSectionItems(section, first.metadata);
       expect(second.items).to.be.empty;
       expect(second.metadata).to.equal(undefined);
+    } finally {
+      Application.scheduleRequest = scheduleRequest;
+    }
+  });
+
+  suite.test("recent updates without chapter links open the novel", async () => {
+    const scheduleRequest = Application.scheduleRequest;
+    Application.scheduleRequest = async ({ url }) => [
+      { url, status: 200, headers: {}, cookies: [] },
+      new TextEncoder().encode(`
+        <div class="novel-item"><a href="/novel/example" title="Example">Example</a>
+        <span class="novel-stats">123 chapters</span></div>
+      `).buffer,
+    ];
+    try {
+      const section = (await NovelFire.getDiscoverSections()).find(
+        ({ id }) => id === "updated_section",
+      );
+      if (!section) throw new Error("Missing Recently Updated section");
+      expect(section.type).to.equal(DiscoverSectionType.simpleCarousel);
+      const result = await NovelFire.getDiscoverSectionItems(section, undefined);
+      expect(result.items[0]).to.include({
+        type: "simpleCarouselItem",
+        mangaId: "example",
+        subtitle: "123 chapters",
+      });
+      expect(result.items[0]).not.to.have.property("chapterId");
     } finally {
       Application.scheduleRequest = scheduleRequest;
     }

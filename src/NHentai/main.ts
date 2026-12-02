@@ -2480,6 +2480,7 @@ export class NHentaiExtension implements ExtensionImpl<typeof NHentaiConfig> {
       }
       while (
         items.length < searchPageSize &&
+        (knownNumPages === undefined || currentPage <= knownNumPages) &&
         safetyCounter < MAX_SEARCH_PAGES &&
         pagesScannedThisCall < maxPagesThisCall
       ) {

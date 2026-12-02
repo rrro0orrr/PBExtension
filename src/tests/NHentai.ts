@@ -43,6 +43,53 @@ export async function runTests(logger: TestLogger) {
       throw new Error("Expected the continuation to consume its buffer first");
   });
 
+  suite.test(
+    "drains the final buffered results without requesting an out-of-range page",
+    async () => {
+      const extension = new NHentaiExtension();
+      const pages: number[] = [];
+      Object.assign(extension, {
+        async fetchSearchWithOrExpansion(_query: string, page: number) {
+          pages.push(page);
+          if (page > 1) throw new Error("429");
+          return {
+            result: Array.from({ length: 10 }, (_, index) => ({ id: index + 1 })),
+            num_pages: 1,
+            per_page: 10,
+          };
+        },
+        async hydrateLiteGalleries(rows: { id: number }[]) {
+          return rows;
+        },
+        mapGalleryToSearchResult({ id }: { id: number }) {
+          return {
+            mangaId: String(id),
+            title: String(id),
+            imageUrl: "https://example.com/image.jpg",
+          };
+        },
+      });
+      const key = "nhentai.settings.searchPageTiles";
+      const previous = Application.getState(key);
+      Application.setState(9, key);
+      try {
+        const query = { title: "terminalfixture", metadata: [] };
+        const first = await extension.getSearchResults(query, undefined);
+        if (first.items.length !== 9 || !first.metadata)
+          throw new Error("Expected buffered results");
+        const last = await extension.getSearchResults(query, first.metadata);
+        if (last.items.map(({ mangaId }) => mangaId).join(",") !== "10") {
+          throw new Error("Expected the last buffered result");
+        }
+        if (pages.join(",") !== "1" || last.metadata !== undefined) {
+          throw new Error("Expected search to end without fetching a second upstream page");
+        }
+      } finally {
+        Application.setState(previous, key);
+      }
+    },
+  );
+
   registerDefaultTests(suite, NHentai, sourceInfo, {
     searchResultsProviding: {
       getSearchResults: [{ title: "school", metadata: [] }, undefined, undefined],

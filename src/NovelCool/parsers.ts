@@ -244,25 +244,42 @@ export const parseFeatured = ($: cheerio.CheerioAPI): ListingItem[] => {
 };
 
 export const parseApiListings = (books: NovelCoolBook[]): ListingItem[] =>
-  books.map((book) => ({
-    mangaId: (book.book_id || book.id).replace(SAFE_ID_REGEX, "-"),
-    title: cleanText(book.name),
-    imageUrl: resolveUrl(book.cover),
-    type: book.is_novel === "1" ? "Novel" : "Manga",
-    status: mappedStatus(book.completed),
-    rating: Number.isFinite(Number(book.rate_star)) ? Number(book.rate_star) : undefined,
-    description: cleanDescription(book.intro) || undefined,
-    genres: book.category_list ?? [],
-    updatedText: book.modify_time,
-    latestChapter:
-      book.last_chapter_id && book.last_chapter_title
-        ? {
-            chapterId: book.last_chapter_id,
-            title: cleanText(book.last_chapter_title),
-            dateText: book.modify_time,
-          }
-        : undefined,
-  }));
+  books.flatMap((book): ListingItem[] => {
+    if (!book || typeof book.name !== "string") return [];
+    const id = typeof book.book_id === "string" && book.book_id.trim() ? book.book_id : book.id;
+    if (typeof id !== "string" || !id.trim()) return [];
+
+    const title = cleanText(book.name);
+    if (!title) return [];
+    const updatedText = typeof book.modify_time === "string" ? book.modify_time : undefined;
+    return [
+      {
+        mangaId: id.replace(SAFE_ID_REGEX, "-"),
+        title,
+        imageUrl: typeof book.cover === "string" ? resolveUrl(book.cover) : "",
+        type: book.is_novel === "1" ? "Novel" : "Manga",
+        status: typeof book.completed === "string" ? mappedStatus(book.completed) : undefined,
+        rating: Number.isFinite(Number(book.rate_star)) ? Number(book.rate_star) : undefined,
+        description:
+          typeof book.intro === "string" ? cleanDescription(book.intro) || undefined : undefined,
+        genres: Array.isArray(book.category_list)
+          ? book.category_list.filter((genre) => typeof genre === "string")
+          : [],
+        updatedText,
+        latestChapter:
+          typeof book.last_chapter_id === "string" &&
+          book.last_chapter_id &&
+          typeof book.last_chapter_title === "string" &&
+          book.last_chapter_title
+            ? {
+                chapterId: book.last_chapter_id,
+                title: cleanText(book.last_chapter_title),
+                dateText: updatedText,
+              }
+            : undefined,
+      },
+    ];
+  });
 
 const CATEGORY_PAGE_REGEX = /\/category\/([^/?#]+)\.html$/;
 

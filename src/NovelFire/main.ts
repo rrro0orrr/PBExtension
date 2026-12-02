@@ -584,7 +584,7 @@ export class NovelFireExtension implements NovelFireImplementation {
     metadata: NovelFireMetadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const page = metadata?.page ?? 1;
-    const collectedIds: string[] = metadata?.collectedIds ?? [];
+    const collectedIds = [...(metadata?.collectedIds ?? [])];
 
     const request = {
       url: new URLBuilder(baseUrl)
@@ -624,6 +624,7 @@ export class NovelFireExtension implements NovelFireImplementation {
     });
 
     const hasNextPage =
+      items.length > 0 &&
       $(".pagination .page-item.active + .page-item:not(.disabled) a[href]").length > 0;
 
     return {
@@ -639,7 +640,7 @@ export class NovelFireExtension implements NovelFireImplementation {
     metadata: NovelFireMetadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const page = metadata?.page ?? 1;
-    const collectedIds: string[] = metadata?.collectedIds ?? [];
+    const collectedIds = [...(metadata?.collectedIds ?? [])];
 
     const request = {
       url: new URLBuilder(baseUrl)
@@ -680,6 +681,7 @@ export class NovelFireExtension implements NovelFireImplementation {
     });
 
     const hasNextPage =
+      items.length > 0 &&
       $(".pagination .page-item.active + .page-item:not(.disabled) a[href]").length > 0;
 
     return {
@@ -695,7 +697,7 @@ export class NovelFireExtension implements NovelFireImplementation {
     metadata: NovelFireMetadata | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const page = metadata?.page ?? 1;
-    const collectedIds: string[] = metadata?.collectedIds ?? [];
+    const collectedIds = [...(metadata?.collectedIds ?? [])];
 
     const request = {
       url: new URLBuilder(baseUrl)
@@ -735,6 +737,7 @@ export class NovelFireExtension implements NovelFireImplementation {
     });
 
     const hasNextPage =
+      items.length > 0 &&
       $(".pagination .page-item.active + .page-item:not(.disabled) a[href]").length > 0;
 
     return {

@@ -270,13 +270,21 @@ export class MitakuExtension implements MitakuImplementation {
   }
 
   async checkResponseError(request: Request, response: Response): Promise<void> {
+    const isChallenge = Object.entries(response.headers ?? {}).some(
+      ([name, value]) => name.toLowerCase() === "cf-mitigated" && value === "challenge",
+    );
+    if (isChallenge) {
+      throw new CloudflareError(
+        { url: request.url, method: "GET" },
+        "Complete the Cloudflare verification to continue.",
+      );
+    }
+
     switch (response.status) {
       case 403:
+        throw new Error(`Mitaku denied access to ${request.url} (HTTP 403).`);
       case 503:
-        throw new CloudflareError(
-          { url: request.url, method: "GET" },
-          "Cloudflare detected!\nPlease do the Cloudflare bypass to continue!",
-        );
+        throw new Error("Mitaku is temporarily unavailable (HTTP 503). Try again later.");
       case 404:
         throw new Error(`The requested page ${request.url} was not found!`);
       case 429:

@@ -18,6 +18,7 @@ import {
   Metadata,
   PagedResults,
   Request,
+  type Response,
   SearchQuery,
   SearchResultItem,
   SearchResultsProviding,
@@ -29,6 +30,7 @@ import {
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { MgekoInterceptor } from "./interceptors";
 import { MgekoSearchForm, type GenreState, type MgekoSearchMetadata } from "./SearchForm";
 
@@ -440,18 +442,19 @@ export class MgekoExtension implements MgekoImplementation {
 
   private async fetchHtml(url: string): Promise<CheerioAPI> {
     const [response, data] = await Application.scheduleRequest({ url, method: "GET" } as Request);
-    checkStatus(response.status, url);
-    return cheerio.load(Application.arrayBufferToUTF8String(data));
+    const text = Application.arrayBufferToUTF8String(data);
+    checkResponse(response, url, text);
+    return cheerio.load(text);
   }
 
   private async fetchJson<T>(url: string): Promise<T> {
     const [response, data] = await Application.scheduleRequest({ url, method: "GET" } as Request);
-    checkStatus(response.status, url);
+    const text = Application.arrayBufferToUTF8String(data);
+    checkResponse(response, url, text);
     try {
-      return JSON.parse(Application.arrayBufferToUTF8String(data)) as T;
-    } catch {
-      // An HTML page instead of JSON means a bot check
-      throw new CloudflareError({ url: `${DOMAIN}/`, method: "GET" });
+      return JSON.parse(text) as T;
+    } catch (cause) {
+      throw new Error("Mgeko: invalid JSON response", { cause });
     }
   }
 }
@@ -542,8 +545,9 @@ function parseSiteDate(text: string | undefined): Date | undefined {
 
 // ----- Utils -----
 
-function checkStatus(status: number, url: string): void {
-  if (status === 403 || status === 503) {
+function checkResponse(response: Response, url: string, text: string): void {
+  const { status } = response;
+  if (isCloudflareChallenge(response, text)) {
     throw new CloudflareError({ url: `${DOMAIN}/`, method: "GET" });
   }
   if (status === 404) throw new Error(`Mgeko: not found (${url})`);

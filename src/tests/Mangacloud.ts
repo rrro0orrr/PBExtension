@@ -1,6 +1,7 @@
-import { type TestLogger } from "@paperback/types";
+import { CloudflareError, type TestLogger } from "@paperback/types";
 import { expect } from "chai";
 
+import { MangacloudInterceptor } from "../Mangacloud/interceptors.js";
 import { Mangacloud } from "../Mangacloud/main.js";
 import { TestSuite } from "./suite.js";
 
@@ -53,6 +54,32 @@ export async function runTests(logger: TestLogger) {
     ).catch((cause: unknown) => cause);
     expect(error).to.be.instanceOf(Error).with.property("message").that.includes("HTTP 502");
   });
+
+  suite.test(
+    "interceptor preserves API verification and passes ordinary failures through",
+    async () => {
+      const interceptor = new MangacloudInterceptor("test");
+      for (const [host, status, challenged, requiresVerification] of [
+        ["api.mangacloud.org", 503, false, false],
+        ["api.mangacloud.org", 403, false, false],
+        ["api.mangacloud.org", 409, false, true],
+        ["mangacloud.org", 409, false, false],
+        ["api.mangacloud.org", 200, true, true],
+      ] as const) {
+        const url = `https://${host}/comic/library`;
+        const headers: Record<string, string> = challenged ? { "Cf-Mitigated": "challenge" } : {};
+        const body = new TextEncoder().encode('{"error":"Unavailable"}').buffer;
+        const result = await interceptor
+          .interceptResponse({ url, method: "GET" }, { url, status, headers, cookies: [] }, body)
+          .catch((cause: unknown) => cause);
+        if (requiresVerification) {
+          expect(result).to.be.instanceOf(CloudflareError);
+        } else {
+          expect(result).to.equal(body);
+        }
+      }
+    },
+  );
 
   try {
     await suite.run();

@@ -1,4 +1,5 @@
 import { type TestLogger } from "@paperback/types";
+import { expect } from "chai";
 
 import { Mangak } from "../Mangak/main.js";
 import sourceInfo from "../Mangak/pbconfig.js";
@@ -95,6 +96,22 @@ export async function runTests(logger: TestLogger) {
     );
     if (!result.items.length) throw new Error("Expected search results");
     if (!result.metadata) throw new Error("Expected pagination metadata");
+  });
+
+  suite.test("reports upstream HTTP failure in title search", async () => {
+    const original = Application.scheduleRequest;
+    Application.scheduleRequest = async ({ url }) => [
+      { url, status: 502, headers: {}, cookies: [] },
+      new TextEncoder().encode('{"error":"Bad gateway"}').buffer,
+    ];
+    try {
+      const error = await Mangak.getSearchResults({ title: "Example" }, undefined).catch(
+        (cause: unknown) => cause,
+      );
+      expect(error).to.be.instanceOf(Error).with.property("message").that.includes("HTTP 502");
+    } finally {
+      Application.scheduleRequest = original;
+    }
   });
 
   await suite.run();

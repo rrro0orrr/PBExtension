@@ -1,5 +1,5 @@
 {
-  "buildTime": "2026-12-03T20:22:43.416Z",
+  "buildTime": "2026-12-03T20:47:49.675Z",
   "builtWith": {
     "toolchain": "1.0.0-alpha.92",
     "types": "1.0.0-alpha.92"
@@ -12,7 +12,7 @@
     {
       "name": "Doujins",
       "description": "Extension that pulls content from doujins.com",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "ADULT",
@@ -243,7 +243,7 @@
     {
       "name": "Mangacloud",
       "description": "Extension that pulls content from https://mangacloud.org/",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",
@@ -271,7 +271,7 @@
     {
       "name": "Mangak",
       "description": "Extension that pulls content from mangak.io.",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -360,7 +360,7 @@
     {
       "name": "Mgeko",
       "description": "Extension that pulls manga, manhwa and manhua from mgeko.cc.",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "MATURE",
@@ -488,7 +488,7 @@
     {
       "name": "NovelFire",
       "description": "Extension that pulls content from novelphoenix.com (formerly novelfire.net).",
-      "version": "1.0.0-alpha.15",
+      "version": "1.0.0-alpha.16",
       "icon": "icon.png",
       "language": "en",
       "contentRating": "SAFE",

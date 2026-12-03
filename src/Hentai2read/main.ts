@@ -18,6 +18,7 @@ import {
   Metadata,
   PagedResults,
   Request,
+  type Response,
   SearchQuery,
   SearchResultItem,
   SearchResultsProviding,
@@ -28,6 +29,7 @@ import {
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { stripTags } from "../utils/html/strip-tags";
 import { Hentai2readSearchForm, type Hentai2readSearchMetadata } from "./forms/SearchForm";
 import { Hentai2readInterceptor } from "./interceptors";
@@ -343,8 +345,9 @@ export class Hentai2readExtension implements Hentai2readImplementation {
       method: "GET",
       headers: { Accept: "application/json" },
     });
-    this.checkResponseStatus(response.status, `${baseUrl}/search/tags`);
-    const tags = JSON.parse(Application.arrayBufferToUTF8String(data)) as H2RSearchTag[];
+    const text = Application.arrayBufferToUTF8String(data);
+    this.checkResponseStatus(response, `${baseUrl}/search/tags`, text);
+    const tags = JSON.parse(text) as H2RSearchTag[];
     tags.sort((a, b) => a.name.localeCompare(b.name));
     this.tagCache = { tags, fetchedAt: Date.now() };
     return tags;
@@ -353,9 +356,10 @@ export class Hentai2readExtension implements Hentai2readImplementation {
   private async fetchPageProps<T>(url: string): Promise<T> {
     const request: Request = { url, method: "GET" };
     const [response, data] = await Application.scheduleRequest(request);
-    this.checkResponseStatus(response.status, url);
+    const text = Application.arrayBufferToUTF8String(data);
+    this.checkResponseStatus(response, url, text);
 
-    const $ = cheerio.load(Application.arrayBufferToUTF8String(data));
+    const $ = cheerio.load(text);
     const json = $('script[data-page="app"]').first().text();
     if (!json) {
       throw new Error(`Unexpected page layout at ${url}`);
@@ -364,15 +368,18 @@ export class Hentai2readExtension implements Hentai2readImplementation {
     return page.props;
   }
 
-  private checkResponseStatus(status: number, url: string): void {
-    switch (status) {
-      case 403:
-      case 503:
-        throw new CloudflareError({ url: baseUrl, method: "GET" });
+  private checkResponseStatus(response: Response, url: string, text: string): void {
+    if (isCloudflareChallenge(response, text)) {
+      throw new CloudflareError({ url: baseUrl, method: "GET" });
+    }
+    switch (response.status) {
       case 404:
         throw new Error(`Page not found: ${url}`);
       case 429:
         throw new Error("Too many requests, please try again later");
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Hentai2read: HTTP ${response.status} for ${url}`);
     }
   }
 }

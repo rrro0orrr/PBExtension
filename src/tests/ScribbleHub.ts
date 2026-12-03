@@ -100,6 +100,36 @@ export async function runTests(logger: TestLogger) {
     expect(manga.mangaInfo.contentRating).to.equal(ContentRating.MATURE);
   });
 
+  suite.test("reports an outage while paginating chapters", async () => {
+    let requests = 0;
+    Application.scheduleRequest = async ({ url }) => {
+      if (++requests === 1) {
+        return makeResponse(
+          url,
+          '<li class="toc_w"><a class="toc_a" href="/read/example/chapter/1/">One</a></li>',
+        );
+      }
+      return [
+        { url, status: 503, headers: {}, cookies: [] },
+        new TextEncoder().encode("<h1>Unavailable</h1>").buffer,
+      ];
+    };
+    const sourceManga = {
+      mangaId: "123/example",
+      mangaInfo: {
+        primaryTitle: "Example",
+        thumbnailUrl: "",
+        synopsis: "",
+        secondaryTitles: [],
+        contentRating: ContentRating.EVERYONE,
+      },
+    };
+
+    const error = await ScribbleHub.getChapters(sourceManga).catch((cause: unknown) => cause);
+    expect(requests).to.equal(2);
+    expect(error).to.be.instanceOf(Error).with.property("message").that.includes("HTTP 503");
+  });
+
   try {
     await suite.run();
   } finally {

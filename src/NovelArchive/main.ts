@@ -26,6 +26,7 @@ import {
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import {
   NovelArchiveSearchForm,
   type GenreState,
@@ -580,22 +581,24 @@ export class NovelArchiveExtension implements NovelArchiveImplementation {
   private async fetchJson<T>(url: string): Promise<T> {
     const [response, data] = await Application.scheduleRequest({ url, method: "GET" });
 
+    const text = Application.arrayBufferToUTF8String(data);
+    if (isCloudflareChallenge(response, text)) {
+      throw new CloudflareError({ url: `${baseUrl}/`, method: "GET" });
+    }
     switch (response.status) {
-      case 403:
-      case 503:
-        throw new CloudflareError({ url: `${baseUrl}/`, method: "GET" });
       case 404:
         throw new Error("Novel Archive: not found");
       case 429:
         throw new Error("Novel Archive: too many requests, please try again later");
     }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`NovelArchive: HTTP ${response.status} for ${url}`);
+    }
 
-    const text = Application.arrayBufferToUTF8String(data);
     try {
       return JSON.parse(text) as T;
-    } catch {
-      // An HTML page instead of JSON means a bot check or an error page
-      throw new CloudflareError({ url: `${baseUrl}/`, method: "GET" });
+    } catch (cause) {
+      throw new Error("Novel Archive: invalid JSON response", { cause });
     }
   }
 }

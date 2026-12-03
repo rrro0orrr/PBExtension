@@ -3,7 +3,7 @@ import { ContentRating, ExtensionInfo, SourceIntents } from "@paperback/types";
 export default {
   name: "HentaiCosplay",
   description: "Extension that pulls content from hentai-cosplay-xxx.com",
-  version: "1.2.3",
+  version: "1.2.4",
   icon: "icon.png",
   language: "en",
   contentRating: ContentRating.ADULT,

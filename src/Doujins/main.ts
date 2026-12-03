@@ -205,6 +205,7 @@ export class DoujinsExtension implements DoujinsImplementation {
       const items: DiscoverSectionItem[] = [];
       const seen = new Set<string>();
       for (const raw of folders) {
+        if (!raw || typeof raw !== "object") continue;
         const folder = raw as Record<string, unknown>;
         const link = typeof folder.link === "string" ? folder.link : "";
         if (!link) continue;

@@ -31,6 +31,7 @@ import {
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { HC_DOMAIN, Interceptor } from "./interceptors";
 import pbconfig from "./pbconfig";
 
@@ -279,29 +280,20 @@ export class HentaiCosplayExtension implements HentaiCosplayImplementation {
   }
 
   async checkResponseError(request: Request, response: Response, html: string): Promise<void> {
-    // Challenge pages are not always served with a 403/503 status
-    if (
-      response.headers?.["cf-mitigated"] === "challenge" ||
-      /<title>\s*(?:Just a moment|Attention Required)|_cf_chl_opt|cf-chl-|challenges\.cloudflare\.com\/turnstile/i.test(
-        html,
-      )
-    ) {
+    if (isCloudflareChallenge(response, html)) {
       throw new CloudflareError(
         { url: `${HC_DOMAIN}/`, method: "GET" },
         "Cloudflare detected!\nPlease do the Cloudflare bypass to continue!",
       );
     }
     switch (response.status) {
-      case 403:
-      case 503:
-        throw new CloudflareError(
-          { url: HC_DOMAIN, method: "GET" },
-          "Cloudflare detected!\nPlease do the Cloudflare bypass to continue!",
-        );
       case 404:
         throw new Error(`The requested page ${request.url} was not found!`);
       case 429:
         throw new Error(`Too many requests for ${request.url}!`);
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`HentaiCosplay: HTTP ${response.status} for ${request.url}`);
     }
   }
 

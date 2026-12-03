@@ -1,4 +1,4 @@
-import { type TestLogger } from "@paperback/types";
+import { CloudflareError, type TestLogger } from "@paperback/types";
 import { expect } from "chai";
 
 import { Ososedki } from "../Ososedki/main.js";
@@ -22,8 +22,28 @@ export async function runTests(logger: TestLogger) {
     const first = await Ososedki.getSearchResults(query, undefined);
     expect(first.items).to.have.length(1);
     const next = await Ososedki.getSearchResults(query, first.metadata as { page: number });
-    expect(next.items).to.be.empty;
+    expect(next.items).to.have.length(0);
     expect(next.metadata).to.equal(undefined);
+  });
+
+  suite.test("distinguishes a verification response from an outage", async () => {
+    for (const status of [200, 503]) {
+      const headers: Record<string, string> = status === 200 ? { "Cf-Mitigated": "challenge" } : {};
+      Application.scheduleRequest = async ({ url }) => [
+        {
+          url,
+          status,
+          headers,
+          cookies: [],
+        },
+        new TextEncoder().encode("<h1>Unavailable</h1>").buffer,
+      ];
+      const error = await Ososedki.getSearchResults({ title: "Example" }, undefined).catch(
+        (cause: unknown) => cause,
+      );
+      expect(error).to.be.instanceOf(Error);
+      expect(error instanceof CloudflareError).to.equal(status === 200);
+    }
   });
 
   try {

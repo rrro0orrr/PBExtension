@@ -27,6 +27,7 @@ import {
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { LnoriSearchForm, type LnoriSearchMetadata } from "./forms/SearchForm";
 import { LnoriInterceptor } from "./interceptors";
 
@@ -468,16 +469,20 @@ export class LnoriExtension implements LnoriImplementation {
 
   private async fetchCheerio(request: Request): Promise<CheerioAPI> {
     const [response, data] = await Application.scheduleRequest(request);
+    const text = Application.arrayBufferToUTF8String(data);
+    if (isCloudflareChallenge(response, text)) {
+      throw new CloudflareError({ url: baseUrl, method: "GET" });
+    }
     switch (response.status) {
-      case 403:
-      case 503:
-        throw new CloudflareError({ url: baseUrl, method: "GET" });
       case 404:
         throw new Error(`LNORI: page not found (${request.url})`);
       case 429:
         throw new Error("LNORI: too many requests, please try again later");
     }
-    return cheerio.load(Application.arrayBufferToUTF8String(data));
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Lnori: HTTP ${response.status} for ${request.url}`);
+    }
+    return cheerio.load(text);
   }
 }
 

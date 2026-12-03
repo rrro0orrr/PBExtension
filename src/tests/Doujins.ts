@@ -34,7 +34,7 @@ export async function runTests(logger: TestLogger) {
     expect(second.metadata).to.equal(undefined);
   });
 
-  suite.test("latest updates keep the original UTC window when loading page two", async () => {
+  suite.test("latest updates skip invalid folders and keep the original UTC window", async () => {
     const urls: string[] = [];
     Application.scheduleRequest = async ({ url }) => {
       urls.push(url);
@@ -42,7 +42,7 @@ export async function runTests(logger: TestLogger) {
         { url, status: 200, headers: {}, cookies: [] },
         new TextEncoder().encode(
           JSON.stringify({
-            folders: [{ link: "/example", name: "Example", thumbnail2: "/cover.jpg" }],
+            folders: [null, { link: "/example", name: "Example", thumbnail2: "/cover.jpg" }],
           }),
         ).buffer,
       ];
@@ -52,6 +52,9 @@ export async function runTests(logger: TestLogger) {
     if (!section) throw new Error("Missing latest section");
     const metadata = { page: 1, latestEndMs: Date.UTC(2025, 0, 2) };
     const first = await Doujins.getDiscoverSectionItems(section, metadata);
+    expect(first.items.map((item) => ("mangaId" in item ? item.mangaId : undefined))).to.deep.equal(
+      ["example"],
+    );
     await Doujins.getDiscoverSectionItems(section, first.metadata);
     expect(urls[0]).to.include(`end=${metadata.latestEndMs / 1000}`);
     expect(urls[1]?.match(/end=(\d+)/)?.[1]).to.equal(urls[0]?.match(/start=(\d+)/)?.[1]);

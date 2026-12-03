@@ -1,4 +1,4 @@
-import { ContentRating, type TestLogger } from "@paperback/types";
+import { CloudflareError, ContentRating, type TestLogger } from "@paperback/types";
 import { expect } from "chai";
 
 import { NovelArchive } from "../NovelArchive/main.js";
@@ -37,6 +37,28 @@ export async function runTests(logger: TestLogger) {
         status === 200 ? ["1", "mirror:example:2"] : ["1"],
       );
     });
+  }
+
+  for (const [status, text, message] of [
+    [503, '{"error":"Unavailable"}', "HTTP 503"],
+    [200, "<html>Unexpected page</html>", "invalid JSON"],
+  ] as const) {
+    suite.test(
+      `reports HTTP ${status} (${message}) without prompting for verification`,
+      async () => {
+        Application.scheduleRequest = async ({ url }) => [
+          { url, status, headers: {}, cookies: [] },
+          new TextEncoder().encode(text).buffer,
+        ];
+        const error = await NovelArchive.getSearchResults(
+          { title: "Example" },
+          undefined,
+          undefined,
+        ).catch((cause: unknown) => cause);
+        expect(error).not.to.be.instanceOf(CloudflareError);
+        expect(error).to.be.instanceOf(Error).with.property("message").that.includes(message);
+      },
+    );
   }
 
   try {

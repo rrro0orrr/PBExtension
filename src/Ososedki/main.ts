@@ -31,6 +31,7 @@ import {
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { Interceptor, OS_DOMAIN } from "./interceptors";
 import pbconfig from "./pbconfig";
 
@@ -257,22 +258,23 @@ export class OsosedkiExtension implements OsosedkiImplementation {
 
   async fetchCheerio(request: Request): Promise<CheerioAPI> {
     const [response, data] = await Application.scheduleRequest(request);
-    await this.checkResponseError(request, response);
-    return cheerio.load(Application.arrayBufferToUTF8String(data));
+    const html = Application.arrayBufferToUTF8String(data);
+    await this.checkResponseError(request, response, html);
+    return cheerio.load(html);
   }
 
-  async checkResponseError(request: Request, response: Response): Promise<void> {
+  async checkResponseError(request: Request, response: Response, html = ""): Promise<void> {
+    if (isCloudflareChallenge(response, html)) {
+      throw new CloudflareError({ url: OS_DOMAIN, method: "GET" });
+    }
     switch (response.status) {
-      case 403:
-      case 503:
-        throw new CloudflareError(
-          { url: OS_DOMAIN, method: "GET" },
-          "Cloudflare detected!\nPlease do the Cloudflare bypass to continue!",
-        );
       case 404:
         throw new Error(`The requested page ${request.url} was not found!`);
       case 429:
         throw new Error(`Too many requests for ${request.url}!`);
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Ososedki: HTTP ${response.status} for ${request.url}`);
     }
   }
 

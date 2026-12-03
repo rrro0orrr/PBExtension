@@ -30,6 +30,7 @@ export async function runTests(logger: TestLogger) {
     [403, { "cf-mitigated": "challenge" }, CloudflareError, "Cloudflare"],
     [403, {}, Error, "denied access"],
     [503, {}, Error, "temporarily unavailable"],
+    [502, {}, Error, "HTTP 502"],
   ] as const) {
     suite.test(`handles HTTP ${status} (${message})`, async () => {
       const scheduleRequest = Application.scheduleRequest;
@@ -44,6 +45,30 @@ export async function runTests(logger: TestLogger) {
       }
     });
   }
+
+  suite.test("title search keeps the selected category on later pages", async () => {
+    const scheduleRequest = Application.scheduleRequest;
+    const urls: string[] = [];
+    Application.scheduleRequest = async ({ url }) => {
+      urls.push(url);
+      return [
+        { url, status: 200, headers: {}, cookies: [] },
+        new TextEncoder().encode('<a class="next page-numbers">Next</a>').buffer,
+      ];
+    };
+
+    try {
+      const query = { title: "Example search", metadata: [{ id: "category", value: "nude" }] };
+      const first = await Mitaku.getSearchResults(query, undefined);
+      await Mitaku.getSearchResults(query, first.metadata as { page: number });
+      expect(urls.map((url) => url.replace("https://mitaku.net", ""))).to.deep.equal([
+        "/page/1/?s=Example%20search&category_name=nude",
+        "/page/2/?s=Example%20search&category_name=nude",
+      ]);
+    } finally {
+      Application.scheduleRequest = scheduleRequest;
+    }
+  });
 
   await suite.run();
 }

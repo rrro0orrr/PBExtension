@@ -33,6 +33,7 @@ import * as cheerio from "cheerio";
 import type { Cheerio, CheerioAPI } from "cheerio";
 import type { Element } from "domhandler";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { Interceptor, MITAKU_DOMAIN } from "./interceptors";
 import pbconfig from "./pbconfig";
 
@@ -235,7 +236,11 @@ export class MitakuExtension implements MitakuImplementation {
 
     let url: string;
     if (title) {
-      url = `${MITAKU_DOMAIN}/page/${page}/?s=${encodeURIComponent(title)}`;
+      const categoryParam =
+        typeof category === "string" && category !== "all"
+          ? `&category_name=${encodeURIComponent(category)}`
+          : "";
+      url = `${MITAKU_DOMAIN}/page/${page}/?s=${encodeURIComponent(title)}${categoryParam}`;
     } else if (typeof category === "string" && category !== "all") {
       url = `${MITAKU_DOMAIN}/category/${category}/page/${page}/`;
     } else {
@@ -270,10 +275,7 @@ export class MitakuExtension implements MitakuImplementation {
   }
 
   async checkResponseError(request: Request, response: Response): Promise<void> {
-    const isChallenge = Object.entries(response.headers ?? {}).some(
-      ([name, value]) => name.toLowerCase() === "cf-mitigated" && value === "challenge",
-    );
-    if (isChallenge) {
+    if (isCloudflareChallenge(response)) {
       throw new CloudflareError(
         { url: request.url, method: "GET" },
         "Complete the Cloudflare verification to continue.",
@@ -289,6 +291,9 @@ export class MitakuExtension implements MitakuImplementation {
         throw new Error(`The requested page ${request.url} was not found!`);
       case 429:
         throw new Error(`Too many requests for ${request.url}!`);
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Mitaku: HTTP ${response.status} for ${request.url}`);
     }
   }
 

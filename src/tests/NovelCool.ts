@@ -53,7 +53,7 @@ export async function runTests(logger: TestLogger) {
 
   suite.test("repeated full search pages stop", async () => {
     Application.scheduleRequest = async ({ url, body }) => {
-      const kind = String(body).includes("lc_type=novel") ? "novel" : "manga";
+      const kind = typeof body === "string" && body.includes("lc_type=novel") ? "novel" : "manga";
       const list = Array.from({ length: 20 }, (_, i) => ({
         id: kind + i,
         name: kind + i,
@@ -78,9 +78,10 @@ export async function runTests(logger: TestLogger) {
         new TextEncoder().encode(
           JSON.stringify({
             error_code: "success",
-            list: String(body).includes("lc_type=novel")
-              ? [{ id: "101", name: "Example", cover: "/cover.jpg" }]
-              : invalid,
+            list:
+              typeof body === "string" && body.includes("lc_type=novel")
+                ? [{ id: "101", name: "Example", cover: "/cover.jpg" }]
+                : invalid,
           }),
         ).buffer,
       ];
@@ -91,8 +92,8 @@ export async function runTests(logger: TestLogger) {
 
   suite.test("deduplicates displayed books across streams and pages", async () => {
     Application.scheduleRequest = async ({ url, body }) => {
-      const novel = String(body).includes("lc_type=novel");
-      const second = String(body).includes("page=2");
+      const novel = typeof body === "string" && body.includes("lc_type=novel");
+      const second = typeof body === "string" && body.includes("page=2");
       const book = (id: string) => ({ id, name: id, cover: "/cover.jpg" });
       const list = second
         ? novel
@@ -109,6 +110,30 @@ export async function runTests(logger: TestLogger) {
     expect(first.items).to.have.length(40);
     const second = await NovelCool.getSearchResults(query, first.metadata as { page: number });
     expect(second.items.map(({ mangaId }) => mangaId)).to.deep.equal(["new-manga"]);
+  });
+
+  suite.test("shows a repeated book once a cover becomes available", async () => {
+    Application.scheduleRequest = async ({ url, body }) => {
+      const novel = typeof body === "string" && body.includes("lc_type=novel");
+      const second = typeof body === "string" && body.includes("page=2");
+      const list = novel
+        ? Array.from({ length: 20 }, (_, i) => ({
+            id: String(second && i > 0 ? i + 20 : i),
+            name: "Example " + i,
+            cover: i > 0 || second ? "/cover.jpg" : undefined,
+          }))
+        : [];
+      return [
+        { url, status: 200, headers: {}, cookies: [] },
+        new TextEncoder().encode(JSON.stringify({ error_code: "success", list })).buffer,
+      ];
+    };
+
+    const query = { title: "Example" };
+    const first = await NovelCool.getSearchResults(query, undefined);
+    expect(first.items).to.have.length(19);
+    const second = await NovelCool.getSearchResults(query, first.metadata as { page: number });
+    expect(second.items.map(({ mangaId }) => mangaId)).to.include("0");
   });
 
   try {

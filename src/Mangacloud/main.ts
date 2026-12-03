@@ -150,9 +150,7 @@ export class MangacloudExtension implements MangacloudImplementation {
       body: JSON.stringify(body),
     };
 
-    const [, data] = await Application.scheduleRequest(request);
-    const jsonStr = Application.arrayBufferToUTF8String(data);
-    const resp = JSON.parse(jsonStr) as ApiResponse<BrowseMangaResponse>;
+    const resp = await this.fetchJson<BrowseMangaResponse>(request);
     const list = resp.data || [];
 
     const items: SearchResultItem[] = [];
@@ -182,9 +180,7 @@ export class MangacloudExtension implements MangacloudImplementation {
     const apiUrl = `https://api.mangacloud.org/comic/${mangaId}`;
     const request: Request = { url: apiUrl, method: "GET" };
 
-    const [, data] = await Application.scheduleRequest(request);
-    const jsonStr = Application.arrayBufferToUTF8String(data);
-    const resp = JSON.parse(jsonStr) as ApiResponse<MangaInfo>;
+    const resp = await this.fetchJson<MangaInfo>(request);
     const info = resp.data;
 
     const tagGroups: TagSection[] = [];
@@ -227,9 +223,7 @@ export class MangacloudExtension implements MangacloudImplementation {
     const apiUrl = `https://api.mangacloud.org/comic/${mangaId}`;
     const request: Request = { url: apiUrl, method: "GET" };
 
-    const [, data] = await Application.scheduleRequest(request);
-    const jsonStr = Application.arrayBufferToUTF8String(data);
-    const resp = JSON.parse(jsonStr) as ApiResponse<MangaInfo>;
+    const resp = await this.fetchJson<MangaInfo>(request);
     const info = resp.data;
     const chapters: Chapter[] = [];
 
@@ -255,9 +249,7 @@ export class MangacloudExtension implements MangacloudImplementation {
     const apiUrl = `https://api.mangacloud.org/chapters/${chapter.chapterId}`;
     const request: Request = { url: apiUrl, method: "GET" };
 
-    const [, data] = await Application.scheduleRequest(request);
-    const jsonStr = Application.arrayBufferToUTF8String(data);
-    const resp = JSON.parse(jsonStr) as ApiResponse<ChapterInfo>;
+    const resp = await this.fetchJson<ChapterInfo>(request);
     const info = resp.data;
 
     const pages: string[] = [];
@@ -272,6 +264,14 @@ export class MangacloudExtension implements MangacloudImplementation {
       id: chapter.chapterId,
       pages,
     };
+  }
+
+  private async fetchJson<T>(request: Request): Promise<ApiResponse<T>> {
+    const [response, data] = await Application.scheduleRequest(request);
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`MangaCloud: HTTP ${response.status} for ${request.url}`);
+    }
+    return JSON.parse(Application.arrayBufferToUTF8String(data)) as ApiResponse<T>;
   }
 
   private async getPopularSectionItems(
@@ -292,9 +292,7 @@ export class MangacloudExtension implements MangacloudImplementation {
       method: "GET",
     };
 
-    const [, data] = await Application.scheduleRequest(request);
-    const jsonStr = Application.arrayBufferToUTF8String(data);
-    const resp = JSON.parse(jsonStr) as ApiResponse<MostViewedMangaResponse>;
+    const resp = await this.fetchJson<MostViewedMangaResponse>(request);
     const list = resp.data?.list || [];
 
     const items: DiscoverSectionItem[] = [];
@@ -343,9 +341,7 @@ export class MangacloudExtension implements MangacloudImplementation {
       body: JSON.stringify({ page }),
     };
 
-    const [, data] = await Application.scheduleRequest(request);
-    const jsonStr = Application.arrayBufferToUTF8String(data);
-    const resp = JSON.parse(jsonStr) as ApiResponse<UpdatedMangaResponse>;
+    const resp = await this.fetchJson<UpdatedMangaResponse>(request);
     const list = resp.data?.list || [];
 
     const items: DiscoverSectionItem[] = [];

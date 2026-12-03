@@ -23,7 +23,7 @@ export async function runTests(logger: TestLogger) {
       expect(first.items).to.have.length(1);
       expect(first.metadata).not.to.equal(undefined);
       const second = await NovelFire.getDiscoverSectionItems(section, first.metadata);
-      expect(second.items).to.be.empty;
+      expect(second.items).to.have.length(0);
       expect(second.metadata).to.equal(undefined);
     } finally {
       Application.scheduleRequest = scheduleRequest;

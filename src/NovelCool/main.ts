@@ -202,7 +202,7 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
     };
     const types = ["novel", "manga"] as const;
     const results = await Promise.allSettled(
-      types.map((type) => (streams[type] ? fetchPage(type, streams[type]) : undefined)),
+      types.map(async (type) => (streams[type] ? fetchPage(type, streams[type]) : undefined)),
     );
     const items: ListingItem[] = [];
     const displayedIds = new Set(metadata?.displayedIds);
@@ -228,9 +228,10 @@ class NovelCoolExtension implements ExtensionImpl<typeof NovelCoolConfig> {
       const visited = new Set(metadata?.[idsKey]);
       let discovered = 0;
       for (const item of parseApiListings(books)) {
-        if (visited.has(item.mangaId)) continue;
-        visited.add(item.mangaId);
-        discovered++;
+        if (!visited.has(item.mangaId)) {
+          visited.add(item.mangaId);
+          discovered++;
+        }
         if (!item.imageUrl || displayedIds.has(item.mangaId)) continue;
         displayedIds.add(item.mangaId);
         items.push(item);

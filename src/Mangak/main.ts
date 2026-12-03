@@ -18,6 +18,7 @@ import {
   MangaProviding,
   PagedResults,
   Request,
+  type Response,
   SearchQuery,
   SearchResultItem,
   SearchResultsProviding,
@@ -28,6 +29,7 @@ import * as cheerio from "cheerio";
 import { CheerioAPI } from "cheerio";
 import * as htmlparser2 from "htmlparser2";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { URLBuilder } from "../utils/url-builder/base";
 import { MangabuddySearchForm, type BuddySearchMetadata } from "./forms/SearchForm";
 import { MangakInterceptor } from "./MangakInterceptor";
@@ -149,9 +151,10 @@ export class MangakExtension implements BuddyImplementation {
       method: "GET",
       headers: { origin: "https://mangak.io", referer: "https://mangak.io/" },
     });
-    this.checkCloudflareStatus(response.status);
+    const text = Application.arrayBufferToUTF8String(data);
+    this.checkResponse(response, text);
 
-    const json = JSON.parse(Application.arrayBufferToUTF8String(data)) as {
+    const json = JSON.parse(text) as {
       success: boolean;
       data?: {
         items: Array<{
@@ -256,9 +259,10 @@ export class MangakExtension implements BuddyImplementation {
       url: `https://api.mangak.io/titles/${internalId}/chapters`,
       method: "GET",
     });
-    this.checkCloudflareStatus(response.status);
+    const text = Application.arrayBufferToUTF8String(data);
+    this.checkResponse(response, text);
 
-    const json = JSON.parse(Application.arrayBufferToUTF8String(data));
+    const json = JSON.parse(text);
     if (!json.success || !Array.isArray(json.data?.chapters)) return [];
 
     return json.data.chapters.map(
@@ -420,9 +424,12 @@ export class MangakExtension implements BuddyImplementation {
     }
   }
 
-  checkCloudflareStatus(status: number): void {
-    if (status == 503 || status == 403) {
+  private checkResponse(response: Response, text: string): void {
+    if (isCloudflareChallenge(response, text)) {
       throw new CloudflareError({ url: baseUrl, method: "GET" });
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Mangak: HTTP ${response.status} for ${response.url}`);
     }
   }
 
@@ -435,9 +442,9 @@ export class MangakExtension implements BuddyImplementation {
 
   async fetchCheerio(request: Request): Promise<CheerioAPI> {
     const [response, data] = await Application.scheduleRequest(request);
-    this.checkCloudflareStatus(response.status);
-    const htmlStr = Application.arrayBufferToUTF8String(data);
-    const dom = htmlparser2.parseDocument(htmlStr);
+    const text = Application.arrayBufferToUTF8String(data);
+    this.checkResponse(response, text);
+    const dom = htmlparser2.parseDocument(text);
     return cheerio.load(dom);
   }
 }

@@ -30,6 +30,7 @@ import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
 import * as htmlparser2 from "htmlparser2";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { URLBuilder } from "../utils/url-builder/base";
 import { DEFAULT_SEARCH_META, NovelFireSearchForm } from "./forms/SearchForm";
 import { NovelFireInterceptor } from "./interceptors";
@@ -751,7 +752,19 @@ export class NovelFireExtension implements NovelFireImplementation {
   async scheduleRequest(request: Request): Promise<[Response, ArrayBuffer]> {
     for (let attempt = 0; ; attempt++) {
       const [response, data] = await Application.scheduleRequest(request);
-      if (response.status !== 429) return [response, data];
+      const url = response.url || request.url;
+      if (isCloudflareChallenge(response, Application.arrayBufferToUTF8String(data))) {
+        // Mirror chapters can be challenged on a different origin.
+        const origin = url.match(/^https?:\/\/[^/?#]+/i)?.[0] ?? baseUrl;
+        throw new CloudflareError({ url: origin, method: "GET" });
+      }
+
+      if (response.status !== 429) {
+        if (response.status < 200 || response.status >= 300) {
+          throw new Error(`NovelFire: HTTP ${response.status} for ${url}`);
+        }
+        return [response, data];
+      }
 
       if (attempt >= MAX_RATE_LIMIT_RETRIES) {
         throw new Error(
@@ -768,15 +781,6 @@ export class NovelFireExtension implements NovelFireImplementation {
     }
   }
 
-  // Chapter pages redirect to mirror domains (e.g. novelphoenix.com), so point the bypass
-  // at the domain that actually challenged us; clearing novelfire.net wouldn't help.
-  checkCloudflareStatus(status: number, url: string = baseUrl): void {
-    if (status == 503 || status == 403) {
-      const origin = url.match(/^https?:\/\/[^/?#]+/i)?.[0] ?? baseUrl;
-      throw new CloudflareError({ url: origin, method: "GET" });
-    }
-  }
-
   async fetchPage(request: Request): Promise<{
     $: CheerioAPI;
     html: string;
@@ -784,7 +788,6 @@ export class NovelFireExtension implements NovelFireImplementation {
     status: number;
   }> {
     const [response, data] = await this.scheduleRequest(request);
-    this.checkCloudflareStatus(response.status, response.url || request.url);
     const html = Application.arrayBufferToUTF8String(data);
     const dom = htmlparser2.parseDocument(html);
     return {
@@ -796,8 +799,7 @@ export class NovelFireExtension implements NovelFireImplementation {
   }
 
   async fetchCheerio(request: Request): Promise<CheerioAPI> {
-    const [response, data] = await this.scheduleRequest(request);
-    this.checkCloudflareStatus(response.status);
+    const [, data] = await this.scheduleRequest(request);
     const htmlStr = Application.arrayBufferToUTF8String(data);
     const dom = htmlparser2.parseDocument(htmlStr);
     return cheerio.load(dom);

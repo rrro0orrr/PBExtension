@@ -29,6 +29,8 @@ import * as cheerio from "cheerio";
 import type { Cheerio, CheerioAPI } from "cheerio";
 import type { AnyNode } from "domhandler";
 
+import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
+
 // Ported from Nicartjay/PaperbackExt (MIT), itself converted from keiyoushi.
 
 const BASE_URL = "https://doujins.com";
@@ -99,7 +101,7 @@ class DoujinsInterceptor extends PaperbackInterceptor {
     response: Response,
     data: ArrayBuffer,
   ): Promise<ArrayBuffer> {
-    if (response.headers?.["cf-mitigated"] === "challenge") {
+    if (isCloudflareChallenge(response)) {
       throw new CloudflareError({
         url: request.url,
         method: request.method ?? "GET",
@@ -196,7 +198,7 @@ export class DoujinsExtension implements DoujinsImplementation {
         meta?.latestEndMs ??
         Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
       const url = this.latestPageUrl(page, latestEndMs);
-      const [, data] = await Application.scheduleRequest({ url, method: "GET" });
+      const data = await this.fetchResponseBody({ url, method: "GET" });
       const json = JSON.parse(Application.arrayBufferToUTF8String(data)) as {
         folders?: unknown;
       };
@@ -529,11 +531,19 @@ export class DoujinsExtension implements DoujinsImplementation {
     }
   }
 
-  async fetchCheerio(request: Request): Promise<CheerioAPI> {
+  private async fetchResponseBody(request: Request): Promise<ArrayBuffer> {
     const [response, data] = await Application.scheduleRequest(request);
     if (response.status === 404) {
       throw new Error("Content not found");
     }
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`Doujins: HTTP ${response.status} for ${request.url}`);
+    }
+    return data;
+  }
+
+  async fetchCheerio(request: Request): Promise<CheerioAPI> {
+    const data = await this.fetchResponseBody(request);
     return cheerio.load(Application.arrayBufferToUTF8String(data));
   }
 }

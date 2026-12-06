@@ -27,6 +27,7 @@ import {
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
+import { render } from "dom-serializer";
 
 import { MVLEmpyrInterceptor } from "./interceptors";
 import { MVLEmpyrSearchForm, type GenreState, type MVLEmpyrSearchMetadata } from "./SearchForm";
@@ -501,8 +502,7 @@ export class MVLEmpyrExtension implements MVLEmpyrImplementation {
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
     const $ = await this.fetchHtml(`${DOMAIN}/chapter/${chapter.chapterId}`);
-    const container = $("#chapter").first();
-    const root = container.find("span").first().length ? container.find("span").first() : container;
+    const root = $("#chapter").first();
 
     root.find("script, style, iframe, noscript, ins, button, svg").remove();
     root.find("*").each((_, el) => {
@@ -516,7 +516,7 @@ export class MVLEmpyrExtension implements MVLEmpyrImplementation {
     }
 
     // Serialize as XML so void tags are self-closed for the XHTML reader
-    const body = cheerio.load(root.html() ?? "", null, false).html({ xml: true });
+    const body = render(root.contents().toArray(), { xmlMode: true });
     const heading = chapter.title ? `<h2>${escapeXml(chapter.title)}</h2>` : "";
     return {
       id: chapter.chapterId,

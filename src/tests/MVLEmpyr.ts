@@ -44,5 +44,27 @@ export async function runTests(logger: TestLogger) {
     },
   );
 
+  suite.test("preserves chapter prose on both sides of inline markup", async () => {
+    const original = Application.scheduleRequest;
+    Application.scheduleRequest = async ({ url }) => [
+      { url, status: 200, headers: {}, cookies: [] },
+      new TextEncoder().encode('<div id="chapter"><p>Before <span>middle</span> after.</p></div>')
+        .buffer,
+    ];
+    try {
+      const chapter = await MVLEmpyr.getChapterDetails({
+        chapterId: "123-1",
+        sourceManga: { mangaId: "book" } as Chapter["sourceManga"],
+        chapNum: 1,
+        langCode: "en",
+      });
+      expect(chapter)
+        .to.have.property("html")
+        .that.includes("<p>Before <span>middle</span> after.</p>");
+    } finally {
+      Application.scheduleRequest = original;
+    }
+  });
+
   await suite.run();
 }

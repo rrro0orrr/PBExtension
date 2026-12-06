@@ -26,6 +26,7 @@ import {
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
+import { render } from "dom-serializer";
 
 import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
 import { LnoriSearchForm, type LnoriSearchMetadata } from "./forms/SearchForm";
@@ -52,8 +53,6 @@ const ADULT_TAGS = ["adult", "smut", "ecchi", "hentai", "mature", "explicit"];
 // styles with base64 placeholders, epub:type, data-*) is dropped so the
 // reader gets small, valid XHTML.
 const KEPT_ATTRIBUTES = new Set(["src", "alt", "id", "colspan", "rowspan"]);
-const VOID_ELEMENTS = "area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr";
-const VOID_ELEMENT_REGEX = new RegExp(`<(${VOID_ELEMENTS})((?:\\s+[^>]*?)?)\\s*/?>`, "gi");
 
 interface LibraryEntry {
   id: string; // "{seriesId}/{slug}"
@@ -360,10 +359,9 @@ export class LnoriExtension implements LnoriImplementation {
     });
 
     const heading = $("h1#book-title").first().text().trim() || chapter.title || "";
-    const body = fixVoidElements(
+    const body =
       (heading ? `<h1>${escapeHtml(heading)}</h1>\n` : "") +
-        (article.html() ?? "").replace(/&nbsp;/g, "&#160;"),
-    );
+      render(article.contents().toArray(), { xmlMode: true });
 
     return {
       id: chapter.chapterId,
@@ -579,14 +577,6 @@ function escapeHtml(text: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-// Readium parses chapters as XHTML, so void tags like <br> must be self-closed
-function fixVoidElements(html: string): string {
-  return html.replace(VOID_ELEMENT_REGEX, (_match, tag: string, attributes: string) => {
-    const attrs = attributes.trim();
-    return attrs ? `<${tag.toLowerCase()} ${attrs} />` : `<${tag.toLowerCase()} />`;
-  });
 }
 
 export const Lnori = new LnoriExtension();

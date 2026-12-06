@@ -61,6 +61,30 @@ export async function runTests(logger: TestLogger) {
     );
   }
 
+  suite.test("preserves quoted image attributes in native and mirror XHTML", async () => {
+    const content = '<p>Before<img alt="3 > 2" src="/art.jpg">After</p>';
+    Application.scheduleRequest = async ({ url }) => [
+      { url, status: 200, headers: {}, cookies: [] },
+      new TextEncoder().encode(
+        JSON.stringify(
+          url.includes("/sources/") ? { content_html: content } : { chapter: { content } },
+        ),
+      ).buffer,
+    ];
+
+    for (const chapterId of ["1", "mirror:example:1"]) {
+      const chapter = await NovelArchive.getChapterDetails({
+        chapterId,
+        sourceManga: { mangaId: "book" } as Parameters<typeof NovelArchive.getChapters>[0],
+        chapNum: 1,
+        langCode: "en",
+      });
+      expect(chapter)
+        .to.have.property("html")
+        .that.includes('<p>Before<img alt="3 &gt; 2" src="/art.jpg"/>After</p>');
+    }
+  });
+
   try {
     await suite.run();
   } finally {

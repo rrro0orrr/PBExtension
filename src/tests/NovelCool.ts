@@ -136,6 +136,39 @@ export async function runTests(logger: TestLogger) {
     expect(second.items.map(({ mangaId }) => mangaId)).to.include("0");
   });
 
+  suite.test("prefers prose for novels and preserves image chapter fallbacks", async () => {
+    for (const [contentType, content, returnsHtml] of [
+      ["novel", "Chapter prose.", true],
+      ["novel", "", false],
+      ["comic", "Chapter prose.", false],
+    ] as const) {
+      Application.scheduleRequest = async ({ url }) => [
+        { url, status: 200, headers: {}, cookies: [] },
+        new TextEncoder().encode(
+          JSON.stringify({
+            error_code: "success",
+            info: { title: "Chapter 1", content, pic_list: [{ pic_path: "/art.jpg" }] },
+          }),
+        ).buffer,
+      ];
+      const chapter = await NovelCool.getChapterDetails({
+        chapterId: "1",
+        sourceManga: { mangaId: "book", mangaInfo: { contentType } } as Parameters<
+          typeof NovelCool.getChapters
+        >[0],
+        chapNum: 1,
+        langCode: "en",
+      });
+      if (returnsHtml) {
+        expect(chapter).to.have.property("html").that.includes("<p>Chapter prose.</p>");
+      } else {
+        expect(chapter).to.have.property("pages").that.deep.equals([
+          "https://www.novelcool.com/art.jpg",
+        ]);
+      }
+    }
+  });
+
   try {
     await suite.run();
   } finally {

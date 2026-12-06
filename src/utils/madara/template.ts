@@ -1178,12 +1178,8 @@ export class MadaraExtension implements MadaraImplementation {
 
     const uniquePages = [...new Set(pages)];
 
-    // Some Madara sites host text novels (`chapter-type-text`) where the
-    // chapter body is prose inside `.reading-content` with no page images.
-    // Returning an empty image page list crashes the reader, so emit an HTML
-    // (novel) chapter instead when no images were found but text content
-    // exists.
-    if (uniquePages.length === 0) {
+    // A novel can contain illustrations alongside its prose.
+    if (chapter.sourceManga.mangaInfo?.contentType === "novel" || uniquePages.length === 0) {
       const html = this.extractNovelHtml($);
       if (html) {
         return {
@@ -1193,12 +1189,12 @@ export class MadaraExtension implements MadaraImplementation {
           html,
         };
       }
-      // No images and no prose. Returning an empty `pages` array crashes the
-      // reader, so surface a clean error instead.
-      throw new Error(
-        "No pages found for this chapter; the page list may be loaded " +
-          "dynamically or the site layout changed.",
-      );
+      if (uniquePages.length === 0) {
+        throw new Error(
+          "No pages found for this chapter; the page list may be loaded " +
+            "dynamically or the site layout changed.",
+        );
+      }
     }
     return {
       id: chapter.chapterId,
@@ -1235,20 +1231,10 @@ export class MadaraExtension implements MadaraImplementation {
     // Require some actual text so we don't emit an empty/whitespace body.
     if (clone.text().trim().length === 0) return "";
 
-    // Serialize each child node as XML (self-closes void elements, encodes
-    // entities) so the concatenation is well-formed XHTML.
-    let inner = "";
-    const children = clone.children().toArray();
-    if (children.length > 0) {
-      for (const node of children) {
-        inner += renderDom(node, { xmlMode: true, decodeEntities: true });
-      }
-    } else {
-      // No element children (plain text only): escape and wrap in a paragraph.
-      inner = `<p>${this.escapeXml(clone.text().trim())}</p>`;
-    }
-
-    if (!inner.trim()) return "";
+    const inner =
+      clone.children().length > 0
+        ? renderDom(clone.contents().toArray(), { xmlMode: true })
+        : `<p>${this.escapeXml(clone.text().trim())}</p>`;
 
     return (
       `<?xml version="1.0" encoding="UTF-8"?>` +

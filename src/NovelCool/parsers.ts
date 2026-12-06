@@ -471,11 +471,11 @@ export const parseChapterDetails = (
     .sort((left, right) => (left.order_id ?? 0) - (right.order_id ?? 0))
     .map((page) => resolveUrl(page.pic_path))
     .filter((page) => /^https?:\/\/\S+$/i.test(page));
-  if (pages.length > 0) {
+  const content = info.content?.trim() ?? "";
+  if (pages.length > 0 && (chapter.sourceManga.mangaInfo.contentType !== "novel" || !content)) {
     return { id: chapter.chapterId, mangaId: chapter.sourceManga.mangaId, pages };
   }
 
-  const content = info.content?.trim() ?? "";
   if (!content) throw new Error(`No readable content found for ${chapter.chapterId}.`);
   const heading = cleanText(info.title) || chapter.title || `Chapter ${chapter.chapNum}`;
   const $ = cheerio.load(`<h2>${escapeXhtml(heading)}</h2>${contentBody(content)}`, null, false);

@@ -137,6 +137,27 @@ export async function runTests(logger: TestLogger) {
     );
   });
 
+  suite.test("preserves mixed prose and illustrations in novel chapters", async () => {
+    respond(
+      () => `<div class="reading-content">Before <em>middle</em> after.
+        <div class="page-break"><img src="/art.jpg"></div>
+      </div>`,
+    );
+    const extension = new MadaraDexExtension();
+    const chapter = await extension.getChapterDetails({
+      chapterId: "chapter-1",
+      sourceManga: { mangaId: "book", mangaInfo: { contentType: "novel" } } as Parameters<
+        typeof extension.getChapters
+      >[0],
+      chapNum: 1,
+      langCode: "en",
+    });
+    expect(chapter)
+      .to.have.property("html")
+      .that.includes("Before <em>middle</em> after.")
+      .and.includes('src="/art.jpg"');
+  });
+
   suite.test("chapter pages read data-mdx-protected-src images", async () => {
     respond(
       () => `<div class="reading-content">

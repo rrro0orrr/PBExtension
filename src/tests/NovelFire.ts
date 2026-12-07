@@ -1,4 +1,4 @@
-import { DiscoverSectionType, type TestLogger } from "@paperback/types";
+import { ContentRating, DiscoverSectionType, type TestLogger } from "@paperback/types";
 import { expect } from "chai";
 
 import { NovelFire } from "../NovelFire/main.js";
@@ -70,6 +70,46 @@ export async function runTests(logger: TestLogger) {
         undefined,
       ).catch((cause: unknown) => cause);
       expect(error).to.be.instanceOf(Error).with.property("message").that.includes("HTTP 502");
+    } finally {
+      Application.scheduleRequest = original;
+    }
+  });
+
+  suite.test("returns XHTML with intact text and self-closing chapter tags", async () => {
+    const original = Application.scheduleRequest;
+    Application.scheduleRequest = async ({ url }) => [
+      { url, status: 200, headers: {}, cookies: [] },
+      new TextEncoder().encode(`
+        <div id="content">
+          <p>Before<br>After <img alt="3 > 2" src="/chapter-art.jpg"> End.</p>
+        </div>
+      `).buffer,
+    ];
+    try {
+      const details = await NovelFire.getChapterDetails({
+        chapterId: "example/chapter-1",
+        title: "One & Two",
+        sourceManga: {
+          mangaId: "example",
+          mangaInfo: {
+            primaryTitle: "Example",
+            thumbnailUrl: "",
+            synopsis: "",
+            secondaryTitles: [],
+            contentRating: ContentRating.EVERYONE,
+          },
+        },
+        chapNum: 1,
+        volume: 0,
+        langCode: "en",
+        version: "1",
+      });
+
+      if (details.type !== "html") throw new Error("Expected an HTML chapter");
+      expect(details.html).to.include("<h2>One &amp; Two</h2>");
+      expect(details.html).to.include(
+        '<p>Before<br/>After <img alt="3 &gt; 2" src="/chapter-art.jpg"/> End.</p>',
+      );
     } finally {
       Application.scheduleRequest = original;
     }

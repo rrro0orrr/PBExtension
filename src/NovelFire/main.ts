@@ -28,6 +28,7 @@ import {
 } from "@paperback/types";
 import * as cheerio from "cheerio";
 import type { CheerioAPI } from "cheerio";
+import render from "dom-serializer";
 import * as htmlparser2 from "htmlparser2";
 
 import { isCloudflareChallenge } from "../utils/cloudflare-challenge.js";
@@ -51,17 +52,6 @@ const MAX_RATE_LIMIT_RETRIES = 3;
 const MAX_RETRY_WAIT_SECONDS = 30;
 const MAX_CHAPTER_PAGES = 200;
 const FALLBACK_COVER = `${baseUrl}/favicon.ico`;
-
-const VOID_ELEMENTS = "area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr";
-const VOID_ELEMENT_REGEX = new RegExp(`<(${VOID_ELEMENTS})((?:\\s+[^>]*?)?)\\s*/?>`, "gi");
-
-// Turns every void element into a self-closing tag so the chapter is valid XHTML for Readium.
-function fixVoidElements(html: string): string {
-  return html.replace(VOID_ELEMENT_REGEX, (_match, tag: string, attributes: string) => {
-    const attrs = attributes.trim();
-    return attrs ? `<${tag.toLowerCase()} ${attrs} />` : `<${tag.toLowerCase()} />`;
-  });
-}
 
 function escapeHtml(text: string): string {
   return text
@@ -493,9 +483,7 @@ export class NovelFireExtension implements NovelFireImplementation {
 
       if (content !== "") {
         const heading = chapter.title ? `<h2>${escapeHtml(chapter.title)}</h2>` : "";
-        // Readium parses chapters as XHTML, so bare void tags like <br> must be self-closed
-        const body = fixVoidElements(heading + "\n" + content);
-        const html = `<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body>${body}</body></html>`;
+        const html = `<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body>${heading}\n${content}</body></html>`;
         return {
           mangaId: chapter.sourceManga.mangaId,
           id: chapter.chapterId,
@@ -528,7 +516,8 @@ export class NovelFireExtension implements NovelFireImplementation {
     ]) {
       const node = $(selector).first();
       if (node.length === 0 || node.text().trim() === "") continue;
-      return (node.html() ?? "").replace(/&nbsp;/g, " ").trim();
+      // Readium parses the chapter as XHTML.
+      return render(node.contents().toArray(), { xmlMode: true }).trim();
     }
     return "";
   }
